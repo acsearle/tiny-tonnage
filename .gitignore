@@ -1,0 +1,7 @@
+# generated: rebuild with build.py / export_gltf.py / preview.py
+out/
+__pycache__/
+*.blend1
+node_modules/
+dist/
+.DS_Store
