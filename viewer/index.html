@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>mvk viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9adb0; }
+  body { font: 13px/1.45 system-ui, sans-serif; color: #1d2022; }
+  canvas { display: block; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  .panel { position: fixed; left: 12px; background: #f3f3f1e6; border-radius: 6px; padding: 8px 10px; }
+  #info { top: 12px; max-width: min(420px, calc(100vw - 44px)); }
+  #info select { font: inherit; width: 100%; margin-bottom: 4px; }
+  #scale { font-variant-numeric: tabular-nums; }
+  #help { bottom: 12px; }
+  #help[hidden] { display: none; }
+  kbd { font: 12px ui-monospace, monospace; font-weight: 600; }
+  #status { white-space: pre-wrap; }
+</style>
+<div id="info" class="panel">
+  <select id="items" aria-label="Go to item" hidden></select>
+  <div id="status">Loading…</div>
+  <div id="scale"></div>
+</div>
+<div id="help" class="panel" hidden>
+  <kbd>W A S D</kbd> / drag / two-finger scroll: pan (<kbd>shift</kbd> = 3× keys)<br>
+  <kbd>Q E</kbd>: rotate 90° (<kbd>shift</kbd> = free rotate)<br>
+  pinch / ctrl+wheel / <kbd>+ −</kbd>: zoom<br>
+  <kbd>R</kbd>: reset view &nbsp; <kbd>0</kbd>: reset scale only<br>
+  <kbd>tab</kbd> / <kbd>shift tab</kbd>: next / previous item &nbsp; click: select<br>
+  <kbd>F</kbd>: fit item to window<br>
+  <kbd>1</kbd>–<kbd>5</kbd>: parts, assemblies, vehicles, scenery, scenarios<br>
+  <kbd>P</kbd>: game pixels (no high-DPI) &nbsp; <kbd>H</kbd>: hide this
+</div>
+<script type="module" src="/src/main.js"></script>
+</html>

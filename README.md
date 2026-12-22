@@ -19,9 +19,31 @@ the whole scene can be regenerated at any time:
     mvk/scenarios/*.py   S.*  dioramas: vehicles at work + P.Scenery.* scenery (mvk/parts/scenery_*.py)
     mvk/showcase.py      lays out the rows of parts / assemblies / vehicles / scenery / scenarios
     build.py, preview.py entry points
+    export_gltf.py       built .blend -> out/gltf/mvk.glb for the viewer
+    viewer/              three.js isometric viewer (see "Viewer")
     docs/ref_*.md        per-family reference sheets: every item with parameters, origin, sockets
                          (each ends with an "UPSTREAM ISSUES" backlog of known rough edges)
     out/                 modular_vehicles.blend, renders/showcase_*.png, previews/<item>.png contact sheets
+
+## Viewer
+
+Browser view of the whole showcase at game scale: orthographic, down the cube diagonal, 1 px = 0.1 m.
+
+    $B -b --factory-startup -P build.py -- --no-render       # if out/modular_vehicles.blend is missing or stale
+    $B -b out/modular_vehicles.blend -P export_gltf.py       # ~15 s
+    cd viewer && npm install && npm run dev                  # then open the printed URL
+
+Controls are listed on screen.  The page reloads when `mvk.glb` is re-exported, and keeps its view, which is
+stored in the URL: paste the URL to point at something.
+
+* `viewer/src/look.js`   materials, sun, ground, scale, pan speed: the file to tweak for appearance.
+  Colours come from `core.MATS` through the .glb; roughness / metalness are set here.
+* `viewer/src/model.js`  loads the .glb and flattens its ~13k instances into one BatchedMesh per material.
+* `viewer/src/main.js`   camera, input, selection.
+
+"1 px" is a CSS pixel, so high-DPI screens draw it more finely; P switches to one rendered pixel per 0.1 m.
+Ground is left out under scenarios that go below grade (mine pit, harbours).  The Blender showcase does not do
+this yet: its flat ground hides those parts in `showcase_scenarios*.png`.
 
 ## What is in the kit
 
