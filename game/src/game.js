@@ -29,7 +29,7 @@ export const DEFAULTS = {
   speed: 4,                           // world seconds per real second
   dayLength: 240,                     // real seconds per day (sky.js pace() divides them); 0 = the hour stands still
   fov: 14,                            // degrees; 1 = isometric
-  tilt: 0, outline: 0.5, bloom: true, ao: true, shadows: 4096, samples: 4, scale: 1,        // picture
+  tilt: 0.5, outline: 0.5, glow: 0.5, ao: true, shadows: 4096, samples: 4, scale: 1,        // picture
   clouds: true, grass: true,          // see render/clouds.js, render/grass.js
   volume: 0.7, engines: 0.8, ambience: 0.6, music: 0,
   strictPitch: false,                 // sound as much higher as the world is faster; see audio/index.js
@@ -109,7 +109,7 @@ export class Game extends Emitter {
     const s = this.pipeline.settings;
     if (name === 'fov') this.view.goal.fov = value;
     else if (name === 'tilt' || name === 'outline') s[name] = value;
-    else if (name === 'bloom') s.bloom = value ? 0.10 : 0;
+    else if (name === 'glow') s.bloom = value ** 1.5;
     else if (name === 'ao') s.ao = value ? 1 : 0;
     else if (name === 'samples') s.samples = value;
     else if (name === 'scale') this.resize();
@@ -272,6 +272,7 @@ export class Game extends Emitter {
     sky.update(clock.hour);
     sky.fitShadow(view);
     pipeline.settings.lamps = 0.034 * sky.night;
+    pipeline.settings.bloomThreshold = 1.1 - 0.6 * sky.night;                      // by day only glints; at night every lit window
     pipeline.settings.saturation = 1.12 - 0.17 * sky.night;
     this.renderer.info.reset();
     pipeline.render(this.scene, view.camera, view.now.mpp);

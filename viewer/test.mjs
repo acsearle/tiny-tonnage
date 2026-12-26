@@ -158,7 +158,7 @@ for (const name of ['V.Excavator.Tracked', 'V.Excavator.Mining']) {
   const lights = [];
   scene.traverse((n) => { if (n.isLight) lights.push(n); });
   const lamps = lights.map((l) => new Lamp(l));
-  check('lights without a range', lamps.filter((l) => !(l.range > 0 && l.range <= 100)).length, 0, '');
+  check('lights without a range', lamps.filter((l) => !(l.range > 0 && l.range <= 400)).length, 0, '');
 
   // the volume drawn for a lamp, and its culling sphere, contain everything the lamp can light
   const kinds = new Map(lamps.map((l) => [`${l.angle} ${l.range}`, l]));

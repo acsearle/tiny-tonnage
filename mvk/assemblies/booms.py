@@ -164,7 +164,7 @@ def boom_bucket_wheel(b, length=25.0, wheel_d=10.0, belt_w=1.4, buckets=None):
     ri = wg["Rr"] - wg["tr"] - 0.1
     ya, yb = -wr / 2 - 0.12, 0.05 * wr
     m.lathe([(ri - 0.05, ya), (ri + 0.03, ya), (ri + 0.03, yb), (ri - 0.05, yb), (ri - 0.05, ya)], axis='Y',
-            at=(xw, yw, zw), rot=(0, 25, 0), arc=125.0, segs=10, caps=False, mat="metal")
+            at=(xw, yw, zw), rot=(0, 25, 0), arc=125.0, segs=10, caps=False, mat="worn")
     for ang in (-12, 40, 88):                            # arms carrying the ring chute off the head plate
         ca, sa = cos(radians(ang)), sin(radians(ang))
         m.beam((xw + 0.3 * ri * ca, w / 2 + 0.07, zw + min(0.3 * ri * sa, 0.3 * h1)),
@@ -180,9 +180,10 @@ def boom_bucket_wheel(b, length=25.0, wheel_d=10.0, belt_w=1.4, buckets=None):
         nrm = -nrm
     nrm.normalize()
     e = Vector((cw / 2, 0, 0))
-    _plate(m, p_hi, p_lo, e, nrm * 0.04, mat="metal")
+    _plate(m, p_hi, p_lo, e, nrm * 0.04, mat="worn")
     for s in (-1, 1):
-        _plate(m, p_hi + e * s + nrm * hs / 2, p_lo + e * s + nrm * hs / 2, Vector((0.035, 0, 0)), nrm * hs / 2)
+        _plate(m, p_hi + e * s + nrm * hs / 2, p_lo + e * s + nrm * hs / 2, Vector((0.035, 0, 0)), nrm * hs / 2,
+               mat=["body"] * 3 + (["worn", "body", "body"] if s < 0 else ["body", "body", "worn"]))      # bare inside
     t = (p_hi.y - w / 2) / max(0.01, p_hi.y - p_lo.y)   # prop where the chute crosses the head plate
     pc = p_hi.lerp(p_lo, t)
     for s in (-1, 1):

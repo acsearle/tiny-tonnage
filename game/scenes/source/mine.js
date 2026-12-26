@@ -65,7 +65,8 @@ export function build(b) {
   b.land(...ALL, natural);
   // cutting for the bucket wheel: a terrace whose west end is the arc that the wheel cuts
   const cutting = (x, z) => { const far = Math.hypot(x - BWE[0], z - BWE[1]) - 41; return Math.min(far, x < BWE[0] ? Infinity : Math.max(Math.abs(z - BWE[1]) - 33, x - 118)); };
-  b.land(-120, -256, 160, -150, (x, z, h) => { const d = cutting(x, z); return Math.min(h, d <= 0 ? 2 : 2 + 1.5 * d); });
+  const cut = b.evened((x, z) => 2 + 1.5 * Math.max(0, cutting(x, z)));
+  b.land(-120, -256, 160, -150, (x, z, h) => Math.min(h, cut(x, z)));
   // the waste dump
   const dump = (x, z) => Math.max(0, Math.hypot(Math.max(0, Math.abs(x - 194) - 30), Math.max(0, Math.abs(z + 178) - 30)) - 30 - 2.5 * wave(x, z, 2));
   b.land(90, -256, 256, -70, (x, z, h) => Math.max(h, 12 - 0.72 * dump(x, z)));
@@ -76,7 +77,8 @@ export function build(b) {
   flat(40, 118, 236, 136, 1);
   // the pit itself
   const before = world.heights.slice();
-  b.land(...ALL, (x, z, h) => Math.min(h, wall(...polar(x, z))));
+  const pit = b.evened((x, z) => wall(...polar(x, z)));
+  b.land(...ALL, (x, z, h) => Math.min(h, pit(x, z)));
   const dug = (x, z) => { const i = Math.round((x + 256) / 2), j = Math.round((z + 256) / 2), k = clamp(j, 0, 256) * 257 + clamp(i, 0, 256); return before[k] - world.heights[k]; };
 
   // causeway: land under a haul road that climbs a dump

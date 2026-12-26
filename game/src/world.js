@@ -24,6 +24,15 @@ export const HARD = new Set(['concrete', 'asphalt', 'paving', 'gravel'].map((s) 
  *  drop: then the rims of cliffs run straight. */
 export const splitsBack = (h00, h10, h01, h11) => Math.abs(h00 - h11) > Math.abs(h10 - h01) + 1e-4;
 
+/** The mean of fn(x, z) round a corner, weighted by nearness.  Faces of cuts are hardly wider than a cell: with samples at the corners
+ *  only, one that runs askew to the grid gets a scalloped, quilted wall. */
+export const evened = (fn) => (x, z) => {
+  let sum = 0;
+  for (let j = 0; j < 6; j++) for (let i = 0; i < 6; i++) sum += TENT[i] * TENT[j] * fn(x + (i - 2.5) * CELL / 3, z + (j - 2.5) * CELL / 3);
+  return sum;
+};
+const TENT = [1, 3, 5, 5, 3, 1].map((w) => w / 18);
+
 export class World extends Emitter {
   constructor(size = 512) {
     super();

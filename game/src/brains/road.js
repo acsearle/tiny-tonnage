@@ -20,6 +20,8 @@ export class Road extends Driver {
     this.cruise *= between(0.92, 1.05);
     this.settles = false;
     this.leg = null;                  // { edge, dir, lane }
+    this.about = null;                // { h }: its path ends in the middle of a dead end, where it turns on the spot to face h
+    this.loops = 0;                   // it drives round dead ends until then: there was no room to turn
     this.gates = [];                  // { kind, s, end, node, path, crossing, open }: from metre s to metre end of the path
     this.last = null;                 // the road (a Track) that it was on: it comes back to the same network
     this.site = actor.entry.brain === 'haul' && actor.entry.group !== 'road';
@@ -44,7 +46,7 @@ export class Road extends Driver {
     this.halted = false;
     for (const g of this.gates ?? []) if (g.node) this.game.traffic.release(g.node, this.actor);
     this.gates = [];
-    this.leg = null;
+    this.leg = this.about = null;
     if (this.bin) this.aim({ tilt: 0 });
   }
 
@@ -118,6 +120,7 @@ export class Road extends Driver {
     const { game, mover, actor } = this;
     if (game.clock.world < this.roadless) return false;
     yield* this.search();
+    const { version } = game.network;
     const [x, z] = mover.front, part = this.last && game.network.part(this.last), search = (only) => game.network.nearest(x, z, 'road', AWAY, null, (track) => this.suits({ track }) && only(track));
     const near = part && search((track) => game.network.part(track) === part) || search(() => true);
     const edge = near && game.network.graphs.road.edges.find((e) => e.track === near.track && (near.s >= e.s0 && near.s <= e.s1 || near.s + e.track.length <= e.s1));
@@ -135,7 +138,9 @@ export class Road extends Driver {
       }
       for (const dir of stop ? [-first] : [first, -first]) {
         const pts = begin(dir, 12), [a] = pts, rest = pts.filter((q) => Math.hypot(q[0] - a[0], q[1] - a[1]) > 9);
-        if (this.way([a[0], a[1]], { rest }) === true) return set(dir);
+        const way = yield* this.toward([a[0], a[1]], { rest });
+        if (game.network.version !== version) return false;                          // it took a while
+        if (way === true) return set(dir);
       }
       // no room: back off a little and try again, now and then
       if (on) { yield* this.back(8 + mover.wheelbase); yield* this.fail(2); return false; }
@@ -146,18 +151,23 @@ export class Road extends Driver {
 
   /** Follow the roads for ever, or until `enough` metres are done. */
   *roll(enough = Infinity) {
-    const { network } = this.game, { version } = network;
+    const { game, mover } = this, { network } = game, { version } = network, options = { through: true };
     this.odometer = 0;
     this.enough = enough;
-    const each = () => {
+    options.each = () => {
       if (network.version !== version) return false;
       this.odometer += this.mover.speed * this.dt;
       if (this.odometer > 40) this.failures = 0;
       if (this.odometer > this.enough && this.leaves() && !this.gates.some((g) => g.open || g.s - this.mover.s < 40)) return false;
-      while (this.leg && this.mover.left() < 70 + this.mover.length) this.#next();
+      while (this.leg && !this.about && mover.left() < 70 + mover.length) this.#next();
+      options.through = !this.about;
       return this.#gate();
     };
-    yield* this.follow({ through: true, each });
+    do {
+      yield* this.follow(options);
+      if (!this.about || !mover.done || network.version !== version) break;
+      if (!(yield* this.spin(this.about.h))) { this.loops = game.clock.world + 90; yield* this.back(mover.length + 6); }
+    } while (network.version === version && (yield* this.join()));
     const cut = !this.mover.done;
     this.#forget();
     if (cut) this.mover.points.length = this.mover.at + 1;
@@ -167,12 +177,13 @@ export class Road extends Driver {
   leaves() { return true; }
 
   /** No way past: turn round. */
-  recover() {
+  *recover() {
     const { edge, dir, lane } = this.leg ?? {};
     if (!edge) return false;
     const [x, z] = this.mover.front, { s } = edge.track.nearest(x, z), at = clamp((s < edge.s0 ? s + edge.track.length : s) - edge.s0, 0, edge.s1 - edge.s0);
     const pts = this.lane(edge, -dir, lane, (dir > 0 ? edge.s1 - edge.s0 - at : at) + 14), [a] = pts;
-    if (this.way([a[0], a[1]], { rest: pts.filter((q) => Math.hypot(q[0] - a[0], q[1] - a[1]) > 9) }) !== true) return false;
+    const { version } = this.game.network, way = yield* this.toward([a[0], a[1]], { rest: pts.filter((q) => Math.hypot(q[0] - a[0], q[1] - a[1]) > 9) });
+    if (way !== true || this.game.network.version !== version) return false;
     this.#forget();
     this.#enter({ edge, dir: -dir, lane });
     this.merge = 20;
@@ -267,6 +278,7 @@ export class Road extends Driver {
   #next() {
     const { edge, dir, lane } = this.leg, { mover, game } = this, end = this.lane(edge, dir, lane).at(-1), node = edge.nodes?.[dir > 0 ? 1 : 0];
     let next;
+    this.about = null;
     if (!node) next = { edge, dir, lane };                                          // a loop
     else {
       const free = this.#onto(edge, dir > 0 ? 1 : 0);
@@ -274,6 +286,13 @@ export class Road extends Driver {
       if (free.length) { const e = pick(long.length ? long : free); next = { edge: e.edge, dir: e.end === 0 ? 1 : -1, lane: e.edge.track === edge.track ? lane : this.#choose(e.edge) }; }
       else if (node.edges.length === 1) next = { edge, dir: -dir, lane };
       else { this.leg = null; return; }
+    }
+    if (node?.edges.length === 1 && this.spins && game.clock.world > this.loops && this.swings(Math.PI, node.x, node.z, end[2], node.y)) {       // to the middle of the turning circle
+      const from = mover.points.at(-1)[2], ahead = mover.units[0].front - this.middle, r = edge.track.type.turn / 2, c = Math.cos(end[2]), s = Math.sin(end[2]);
+      mover.extend(connect(...end, node.x + c * ahead, node.z - s * ahead, end[2]));
+      this.gates.push({ kind: 'junction', s: from, end: mover.points.at(-1)[2], node, path: [end, ...Array.from({ length: 13 }, (_, i) => [node.x + Math.cos(i * Math.PI / 6) * r, node.z + Math.sin(i * Math.PI / 6) * r])], leg: this.leg });
+      this.about = { h: end[2] + Math.PI };
+      return;
     }
     let pts = this.lane(next.edge, next.dir, next.lane);
     const [b] = pts, from = mover.points.at(-1)[2];

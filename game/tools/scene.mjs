@@ -17,12 +17,13 @@ const shots = option('shots'), minutes = +option('minutes', 2);
 /** In the page: tools for a build function.  Headings in degrees: 0 faces +x, 90 faces -z (north, away from the viewer's right). */
 async function installBuilder() {
   const { snapToQuay } = await import('/src/quay.js');
+  const { evened } = await import('/src/world.js');
   const { world, tools, catalog } = game, rad = Math.PI / 180;
   let seed = 1;
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const kinds = ['grass', 'meadow', 'dirt', 'gravel', 'sand', 'concrete', 'asphalt', 'paving', 'coal', 'rock'];
   window.builder = {
-    world, random,
+    world, random, evened,           // evened: for faces that run askew to the grid
     between: (a, b) => a + (b - a) * random(),
     pick: (list) => list[Math.floor(random() * list.length)],
     height: (x, z) => game.ground(x, z),
@@ -137,6 +138,7 @@ for (const name of names) {
   const source = await import(pathToFileURL(resolve(dir, 'source', `${name}.js`)));
   const errors = await play(async ({ evaluate, frames, shot }) => {
     await evaluate(installBuilder);
+    await evaluate(() => { game.pipeline.settings.tilt = 0; });          // the pictures are small: keep them crisp
     const { data, count, missing, tilted } = await evaluate((build, title, view) => {
       game.manual = true;
       const { hour, ...rest } = view;

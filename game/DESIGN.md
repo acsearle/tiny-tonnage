@@ -59,6 +59,7 @@ longer; as a rectangle it is the rim.  A haul road drawn down into it cuts its o
 | `on` | `land` (default), `water`, `rail`, `any` |
 | `brain` | behaviour, see below; default `static` |
 | `speed`, `radius` | real cruising speed in m/s and turning radius in m, for things that drive |
+| `spins` | true for wheeled machines whose axles all steer (transporters): they turn on the spot where there is room.  Tracked ones do so anyway |
 | `paints` | names of colour schemes from game/src/palette.js; the first is the default |
 | `variants` | optional list of further item specs that look different; one is picked at random when placed (trees, rocks) |
 | `scatter` | optional metres: dragging places many, about this far apart (trees, rocks, cones) |
@@ -142,7 +143,7 @@ Vanilla ES modules, three.js, no other runtime dependency.  Read the header comm
 | File | Holds |
 |---|---|
 | `game.js` | `Game`: owns everything, the clock, picking, save/load, screenshot; list of events and settings at the top |
-| `world.js` | the document: land, water, objects, lines, undo.  Change it only through `world.edit(label, fn)` |
+| `world.js` | the document: land, water, objects, lines, undo.  Change it only through `world.edit(label, fn)`; `evened(fn)` antialiases cuts that run askew to the grid |
 | `cargo.js` | containers that are really there: holds of ships, yards and stacks as columns of boxes, which cranes and carriers move |
 | `quay.js` | straight quay walls, and where ships and quay cranes snap to |
 | `tools.js` | what the pointer does: place, pick up, shape land, paint, draw lines, erase |
@@ -158,7 +159,7 @@ Vanilla ES modules, three.js, no other runtime dependency.  Read the header comm
 | `trains.js` | coupling, driving and routes of trains; level crossings (`game.trains.crossings`, `closed`) |
 | `traffic.js` | where machines are, for each other |
 | `brains/*` | behaviours, registered in `brains/index.js` |
-| `render/pipeline.js` | the renderer: g-buffer, AO, outline at steps in depth (`outline`, 0 to 1), lamps, overlay, bloom, tone, tilt shift |
+| `render/pipeline.js` | the renderer: g-buffer, AO, outline at steps in depth (`outline`, 0 to 1), lamps, overlay, bloom (`glow`: threshold falls at night), tone, tilt shift |
 | `render/terrain.js`, `sky.js`, `view.js` | land and water; sun, moon, backdrop and how fast the hour runs (slower at dawn and dusk); camera |
 | `render/noise.js`, `grass.js`, `clouds.js` | the noise texture behind all ground detail; tufts and flowers in close views; cloud shadows, and puffs above and behind the slab, never below it |
 | `render/lines.js` | what roads, rails and bridges look like, previews of strokes and brushes |

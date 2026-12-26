@@ -52,17 +52,19 @@ export function build(b) {
 
   const NEAR = -19, FAR = (r) => mix(20, 27, smooth(-85, -125, r));
   const berm = (d) => { const n = Math.floor(d / 12), t = d - n * 12; return n * 5.5 + 5.5 * clamp(t / 4, 0, 1); };        // benches of the far face
-  all((r, f, h) => {
-    const y = level(r), d = f - line(r), out = d > FAR(r) ? d - FAR(r) : d < NEAR ? NEAR - d : 0;
+  const cutting = b.evened((x, z) => { const [r, f] = rf(x, z), d = f - line(r); return level(r) + (d > FAR(r) ? berm(d - FAR(r)) : Math.max(0, NEAR - d) * 0.85); });
+  b.land(-R, -R, R, R, (x, z, h) => {
+    const [r, f] = rf(x, z), y = level(r), d = f - line(r), out = d > FAR(r) ? d - FAR(r) : d < NEAR ? NEAR - d : 0;
     const gap = r < 0 ? r - LEFT : RIGHT - r;                                        // over the river
     if (gap > 14) return h;
     const top = y - Math.max(0, gap) * 0.75;
     if (h < top) return Math.max(h, top - out / 1.7);
-    return Math.min(h, y + (d > 0 ? berm(out) : out * 0.85));
+    return Math.min(h, cutting(x, z));
   });
-  all((r, f, h) => {                                                                  // a wide bench high up for the drill
-    const d = f - line(r) - 27, over = Math.max(-262 - r, 26 - d, d - 52);
-    return h > level(r) + 11 && r < -90 && f < 130 ? Math.min(h, level(r) + 11 + Math.max(0, over) * 1.1) : h;
+  const shelf = b.evened((x, z) => { const [r, f] = rf(x, z), d = f - line(r) - 27; return level(r) + 11 + Math.max(0, -262 - r, 26 - d, d - 52) * 1.1; });
+  b.land(-R, -R, R, R, (x, z, h) => {                                                 // a wide bench high up for the drill
+    const [r, f] = rf(x, z);
+    return h > level(r) + 11 && r < -90 && f < 130 ? Math.min(h, shelf(x, z)) : h;
   });
 
   // -------------------------------------------------------------- surfaces

@@ -14,7 +14,7 @@
 // For render/lines.js: `brush` (below), `sketch` (the line that would be built now), `knob` (a control point under the hand),
 // `marked` (the track that the eraser points at).  For the ui: `grip`, the cursor that says what a press would do.
 import * as THREE from 'three';
-import { CELL, SEA, FLOOR, SURFACES } from './world.js';
+import { CELL, evened, SEA, FLOOR, SURFACES } from './world.js';
 import { LINES, Track } from './network.js';
 import { topAt } from './footprint.js';
 import { floating, snapToQuay } from './quay.js';
@@ -519,11 +519,11 @@ export class Tools {
       if (d <= 0) return floor;
       const up = floor / BENCH + d / LEDGE, k = Math.floor(up + 1e-6);
       return clamp(BENCH * (k + clamp((up - k) / FACE, 0, 1)), floor, floor + d * BENCH / LEDGE / FACE);
-    };
+    }, even = evened(pit);
     const area = [x0 - reach, z0 - reach, x1 + reach, z1 + reach];
     world.edit('Shape land', () => {
       world.paint(...area, (x, z, s) => (s < 2 && pit(x, z) < world.height(x, z) - 0.02 ? EARTH : s));      // no lawn in a quarry
-      world.sculpt(...area, (x, z, h) => Math.min(h, pit(x, z)));
+      world.sculpt(...area, (x, z, h) => (pit(x, z) > h + BENCH ? h : Math.min(h, even(x, z))));
       this.#clear((o) => o.x > area[0] && o.z > area[1] && o.x < area[2] && o.z < area[3] && o.obj.y === undefined && world.height(o.x, o.z) < o.y - 0.4);
     }, merge);
   }

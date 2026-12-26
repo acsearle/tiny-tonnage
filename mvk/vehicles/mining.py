@@ -835,7 +835,7 @@ def drill_blasthole(b, mast=0.0, drill=0.0):
     m.box((0.85, 0.8, 0.9), at=(0, 0, zh), mat="accent")
     m.cyl(0.2, 0.5, axis='Z', at=(0, 0, zh - 0.65), mat="metal", segs=8)
     m.tube((0, 0, zh - 0.6), (0, 0, 0.75 - zp), 0.13, mat="metal")
-    m.cyl(0.2, 0.5, axis='Z', at=(0, 0, 0.55 - zp), mat="dark", segs=8)
+    m.cyl(0.2, 0.5, axis='Z', at=(0, 0, 0.55 - zp), mat="worn", segs=8)
     b.commit("string", m, parent=dj)
     b.rig(b.empty("tip", at=(0, 0, 0.3 - zp), parent=dj), name="tip")
     q, base = Vector((0.15, 0, 2.2)), Vector((1.25, 0, zd + 0.15))

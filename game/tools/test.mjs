@@ -69,6 +69,19 @@ const checks = {
     }
     if (Math.abs(turned) < 2 * Math.PI) throw new Error(`only ${(turned * 57.3).toFixed(0)} degrees in 200 s`);
   },
+  'a transporter turns on the spot, but not into a wall or a van': () => {
+    const { world, tools, catalog } = game, put = (cat, x, z, h = 0) => game.actors.get(world.edit('Place', () => world.add({ cat, x, z, h })).id);
+    const turn = (a) => { let done; a.brain.run = (function* (brain) { done = yield* brain.spin(a.h + Math.PI); for (;;) yield; })(a.brain); return () => done; };
+    for (const [i, { id }] of [...catalog.values()].filter((e) => e.spins).entries()) {
+      const a = put(id, 0, i * 45 - 90), { min, max } = a.mover.units[0], middle = () => [a.x + Math.cos(a.h) * (min + max) / 2, a.z - Math.sin(a.h) * (min + max) / 2], [x, z] = middle(), done = turn(a);
+      let off = 0;
+      for (let k = 0; k < 200 && !done(); k++) { run(0.4); const [u, v] = middle(); off = Math.max(off, Math.hypot(u - x, v - z)); }
+      is(done(), true, id); is(Math.cos(a.h) < -0.999, true, `${id} faces the other way`); is(off < 0.01, true, `${id} stays where it is`);
+    }
+    is(game.actors.size > 3, true, 'transporters'); empty();
+    tools.build('fence', [[-20, -4], [20, -4]]); let a = put('spmt', 0, 0), done = turn(a); run(4); is(done(), false, 'beside a fence'); is(a.h, 0, 'heading');
+    empty(); a = put('spmt', 0, 0); const van = put('van', 0, 5); van.brain.run = (function* () { for (;;) yield; })(); done = turn(a); run(40); is(done(), false, 'beside a van'); is(a.h, 0, 'heading');
+  },
   'a path is driven to its very end': () => {
     const { mover } = game.actors.get(game.world.edit('Place', () => game.world.add({ cat: 'van', x: 0, z: 0, h: 0 })).id);
     mover.follow([[60, 0]]); mover.s = mover.points.at(-1)[2] - 5e-7;                // what rounding may leave

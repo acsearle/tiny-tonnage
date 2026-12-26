@@ -4,6 +4,7 @@ from mvk.core import vehicle, STD, sock, local_matrix
 from mvk.parts.artic import frame_adt_front
 from mvk.parts.wheels import axle_em
 from mvk.parts.cabs import cab_operator
+from mvk.parts.implements import _cheek
 from mvk.vehicles.mining import _halves, _roof, _exhaust
 
 
@@ -59,18 +60,18 @@ def scraper(b, steer=0.0, load=True):
     T = lambda x, z: (x - px, z - pz)
     m = b.buf()
     floor = [T(-3.3, 0.4), T(-7.35, 0.5), T(-7.75, 1.0), T(-7.75, 2.35), T(-7.95, 2.35), T(-7.95, 0.9), T(-7.45, 0.35), T(-3.3, 0.28)]
-    m.extrude(floor, 3.4, plane='XZ')
+    m.extrude(floor, 3.4, plane='XZ', mat=["worn"] * 3 + ["body"] * 3 + ["worn"] * 4)            # bare inside and underneath
     for s in (-1, 1):
-        m.extrude([T(-3.0, 0.4), T(-7.45, 0.36), T(-7.95, 0.9), T(-7.95, 2.35), T(-7.2, 2.6), T(-4.2, 2.6), T(-3.4, 1.9)], 0.12, plane='XZ', at=(0, s * 1.7, 0))
+        _cheek(m, [T(-3.0, 0.4), T(-7.45, 0.36), T(-7.95, 0.9), T(-7.95, 2.35), T(-7.2, 2.6), T(-4.2, 2.6), T(-3.4, 1.9)], 0.12, s * 1.7, lead=(6,))
         m.beam((*T(-7.2, 0)[:1], s * 1.72, T(0, 2.6)[1]), (T(-4.2, 0)[0], s * 1.72, T(0, 2.6)[1]), 0.2, 0.18, mat="trim")
         for x in (-6.6, -5.9, -4.6):
             m.box((0.12, 0.1, 1.8), at=(T(x, 0)[0], s * 1.79, T(0, 0.6)[1]), origin='b')
         # lift cylinders up to the cross tube are short links here
         m.box((0.3, 0.2, 0.3), at=(T(-3.9, 0)[0], s * 1.35, T(0, 2.3)[1]), mat="metal")
-    m.box((0.35, 3.5, 0.05), at=(T(-3.2, 0)[0], 0, T(0, 0.33)[1]), rot=(0, 8, 0), mat="metal")
+    m.box((0.35, 3.5, 0.05), at=(T(-3.2, 0)[0], 0, T(0, 0.33)[1]), rot=(0, 8, 0), mat="worn")
     arc = [(-3.35 + 1.15 * sin(radians(a)), 1.35 - 1.0 * cos(radians(a))) for a in range(0, 100, 14)]      # apron
     inner = [(x - 0.09, z + 0.05) for x, z in reversed(arc)]
-    m.extrude([T(*p) for p in arc + inner], 3.24, plane='XZ', mat="body")
+    m.extrude([T(*p) for p in arc + inner], 3.24, plane='XZ', mat=["body"] * len(arc) + ["worn"] * (len(arc) + 2))
     for s in (-1, 1):
         m.beam((T(-2.3, 0)[0], s * 1.5, T(0, 1.4)[1]), (T(-4.6, 0)[0], s * 1.5, T(0, 2.3)[1]), 0.14, 0.2)
     b.commit("bowl", m, parent=j)

@@ -103,6 +103,37 @@ def _strip(path, t):
     return list(path) + list(reversed(_offset_path(path, t)))
 
 
+def _clip(poly, mats, z, up=False):
+    """The part of a polygon below height z (up: above it), and the materials of its edges."""
+    out, s = [], -1 if up else 1
+    for p, q, mat in zip(poly, poly[1:] + poly[:1], mats):
+        dp, dq = s * (z - p[1]), s * (z - q[1])
+        if dp >= 0:
+            out.append((p, mat))
+        if dp * dq < 0:
+            out.append((_add(p, _mul(_sub(q, p), dp / (dp - dq))), mat))
+    return [p for p, _ in out], [mat for _, mat in out]
+
+
+# Ground-engaging steel is bare ("worn") where the ground slides: inside, floor, heel, lip and teeth.  The rest keeps its paint.
+def _shell_mats(path, heel):
+    """extrude() materials of a _strip(path) whose inner side is the offset one and whose path starts at the lip: bare
+    inside and at the lip; outside bare over the first `heel` edges."""
+    n = len(path) - 1
+    return ["worn"] * heel + ["body"] * (n - heel) + ["body"] + ["worn"] * (n + 3)
+
+
+def _cheek(m, poly, t, y, lead=(), z=None, up=False, T=None):
+    """Side plate of a bucket centred on y, |y| the outside: bare inside and on the leading edges (indices `lead`), and
+    outside too below z (up: above z)."""
+    mats = ["worn" if i in lead else "body" for i in range(len(poly))]
+    parts = [(poly, mats, "body")]
+    if z is not None:
+        parts = [(*_clip(poly, ["worn"] * len(poly), z, up), "worn"), (*_clip(poly, mats, z, not up), "body")]
+    for p, edges, out in parts:
+        m.extrude([T(q) for q in p] if T else p, t, plane='XZ', at=(0, y, 0), mat=edges + (["worn", out] if y > 0 else [out, "worn"]))
+
+
 def _banana(L, Cm, d0, dm, d1, soft=0.08):
     """Side profile of a box-section boom with pins at (0,0) and (L,0), bent at Cm, depth d0 at the foot,
     dm at the bend and d1 at the tip.  Returns (polygon, u0, n0, u1, n1) - leg directions and normals."""
@@ -141,7 +172,7 @@ def _lug(m, base, pin, r, t, y=0.0, mat="body"):
     m.cyl(r, t * 1.15, axis='Y', at=_xz(pin, y), segs=10, mat=mat)
 
 
-def _tooth(m, root, d, l, th, y, wy, mat="metal"):
+def _tooth(m, root, d, l, th, y, wy, mat="worn"):
     """Wedge tooth: root at 2D point, pointing along unit 2D d, length l, root thickness th, width wy at y."""
     n = _left(d)
     a = _add(root, _mul(n, th / 2)); c = _add(root, _mul(n, -th / 2)); t = _add(root, _mul(d, l))
@@ -297,22 +328,22 @@ def bucket_excavator(b, width=1.2, radius=1.5):
     ang = -degrees(atan2(_EXB_TIP[1] - _EXB_HINGE[1], _EXB_TIP[0] - _EXB_HINGE[0]))
     t = MeshBuf()
     shell = _sc(_EXB_SHELL, k)
-    t.extrude(_strip(shell, 0.05 * k), width, plane='XZ')
+    t.extrude(_strip(shell, 0.05 * k), width, plane='XZ', mat=_shell_mats(shell, 3))
     side = shell + _sc([(0.22, 0.62)], k)
     for sy in (-1, 1):
-        t.extrude(side, 0.04 * k, plane='XZ', at=(0, sy * (width / 2 + 0.02 * k), 0))
+        _cheek(t, side, 0.04 * k, sy * (width / 2 + 0.02 * k), lead=(7, 8), z=0.33 * k)
         # side cutter
         t.extrude(_sc([(0.0, 0.0), (0.05, 0.02), (0.24, 0.50), (0.16, 0.52), (-0.07, 0.08)], k), 0.035 * k,
-                  plane='XZ', at=(0, sy * (width / 2 + 0.055 * k), 0), mat="metal")
+                  plane='XZ', at=(0, sy * (width / 2 + 0.055 * k), 0), mat="worn")
     # lip plate + teeth
-    t.box((0.16 * k, width + 0.08 * k, 0.045 * k), at=(0.06 * k, 0, 0.022 * k), mat="metal")
+    t.box((0.16 * k, width + 0.08 * k, 0.045 * k), at=(0.06 * k, 0, 0.022 * k), mat="worn")
     n = 4 if width < 1.0 else (5 if width <= 1.6 else 6)
     d = _unit((-1.0, -0.17))
     for i in range(n):
         y = (i / (n - 1) - 0.5) * (width - 0.10 * k)
         _tooth(t, _mul((0.03, 0.02), k), d, 0.32 * k, 0.085 * k, y, 0.11 * k)
     # hinge ears
-    ear = _sc([(0.42, 1.05), (0.66, 1.33), (0.80, 1.36), (1.14, 1.38), (1.28, 1.27), (1.22, 0.92)], k)
+    ear = _sc([(0.42, 1.05), (0.66, 1.33), (0.80, 1.36), (1.14, 1.38), (1.28, 1.27), (1.22, 0.92), (0.86, 1.09)], k)
     ey = min(0.29 * k, width / 2 - 0.03 * k)
     for sy in (-1, 1):
         t.extrude(ear, 0.05 * k, plane='XZ', at=(0, sy * ey, 0))
@@ -320,7 +351,7 @@ def bucket_excavator(b, width=1.2, radius=1.5):
     t.cyl(0.07 * k, 2 * ey + 0.24 * k, axis='Y', at=_xz(_mul(_EXB_LINK, k)), segs=10, mat="metal")
     # wear strips under the floor
     for xx in (0.35, 0.78):
-        t.box((0.10 * k, width, 0.03 * k), at=(xx * k, 0, -0.012 * k), mat="metal")
+        t.box((0.10 * k, width, 0.03 * k), at=(xx * k, 0, -0.012 * k), mat="worn")
     m = b.buf()
     _merge_pin_frame(m, t, H, ang)
     b.commit("bucket", m)
@@ -398,20 +429,20 @@ def stick_shovel(b, length=4.5):
     inner (belly) face and bucket-cylinder lugs on the outer face.
     ORIGIN: boom-tip pivot pin.  Extends +X to the bucket hinge at (length,0,0); +Z = outer face.
     Parameter: length (4.5 m); section scales with length/4.5.
-    Extent (4.5): x -0.60..4.84, y +-0.93, z -0.83..0.88.
+    Extent (4.5): x -0.60..4.67, y +-0.93, z -0.83..0.88.
     Sockets: "tip" bucket hinge; "ram_stick" crowd-cylinder pin on the belly at 0.36*length (PAIR at
     y=+-0.4*s); "ram_bucket" bucket-cylinder pin on the outer face near the pivot (PAIR at y=+-0.76*s);
     s = length/4.5."""
     L = length; s = L / 4.5; w = 1.15 * s
     rs = (0.36 * L, -0.68 * s)
     rbk = (0.50 * s, 0.74 * s)
-    poly = [(-0.5 * s, 0.42 * s), (0.2 * s, 0.56 * s), (1.2 * s, 0.52 * s), (L - 0.2 * s, 0.30 * s), (L + 0.34 * s, 0),
+    poly = [(-0.5 * s, 0.42 * s), (0.2 * s, 0.56 * s), (1.2 * s, 0.52 * s), (L - 0.2 * s, 0.30 * s), (L + 0.17 * s, 0),
             (L - 0.2 * s, -0.30 * s), (0.36 * L, -0.50 * s), (0.2 * s, -0.5 * s), (-0.5 * s, -0.36 * s),
             (-0.6 * s, 0.0)]
     m = b.buf()
     m.extrude(poly, w, plane='XZ')
     _boss(m, (0, 0), 0.34 * s, w + 0.45 * s)
-    _boss(m, (L, 0), 0.26 * s, w + 0.3 * s)
+    _boss(m, (L, 0), 0.17 * s, w + 0.3 * s)                          # (more would come through the heel of the bucket)
     for sy in (-1, 1):
         m.extrude([_add(rs, (-0.6 * s, 0.25 * s)), _add(rs, (0.6 * s, 0.25 * s)), _add(rs, (0.15 * s, -0.15 * s)),
                    _add(rs, (-0.15 * s, -0.15 * s))], 0.1 * s, plane='XZ', at=(0, sy * 0.22 * s, 0))
@@ -443,16 +474,16 @@ def bucket_shovel(b, width=3.5, scale=1.0):
     side = shell + [(0.95, 2.35), (1.60, 1.50), (2.55, 0.25)]
     lug = (-0.25, 1.6)
     m = MeshBuf()
-    m.extrude(_strip(shell, -0.10), w, plane='XZ')
+    m.extrude(_strip(shell, -0.10), w, plane='XZ', mat=_shell_mats(shell, 2))
     for sy in (-1, 1):
-        m.extrude(side, 0.08, plane='XZ', at=(0, sy * (w / 2 + 0.04), 0))
+        _cheek(m, side, 0.08, sy * (w / 2 + 0.04), lead=(4, 5, 6), z=0.25)
         # clam split band, clam hinge boss and clam cylinder
         m.beam((0.62, sy * (w / 2 + 0.10), 2.33), (0.95, sy * (w / 2 + 0.10), -0.35), 0.16, 0.05, up=(0, 1, 0))
         m.cyl(0.2, 0.14, axis='Y', at=(0.55, sy * (w / 2 + 0.12), 2.12), segs=10, mat="metal")
         m.ram((0.25, sy * (w / 2 + 0.16), 1.55), (1.75, sy * (w / 2 + 0.16), 0.55), 0.09)
         # wear plate at the lower front corner
         m.extrude([(2.80, -0.35), (2.55, 0.25), (2.30, 0.60), (2.20, -0.35)], 0.05, plane='XZ',
-                  at=(0, sy * (w / 2 + 0.10), 0), mat="metal")
+                  at=(0, sy * (w / 2 + 0.10), 0), mat="worn")
     # top rail of the back wall + ribs on the back
     m.box((0.22, w + 0.16, 0.16), at=(0.02, 0, 2.30))
     nr = max(3, int(round(width / 0.8)))
@@ -460,7 +491,7 @@ def bucket_shovel(b, width=3.5, scale=1.0):
         y = (i / (nr - 1) - 0.5) * (w - 0.3)
         m.extrude([(0.02, 2.2), (-0.14, 2.0), (-0.16, 0.5), (0.10, -0.02)], 0.06, plane='XZ', at=(0, y, 0))
     # lip + teeth
-    m.box((0.5, w + 0.16, 0.12), at=(2.72, 0, -0.34), mat="metal")
+    m.box((0.5, w + 0.16, 0.12), at=(2.72, 0, -0.34), mat="worn")
     n = max(4, int(round(width / 0.62)) + 1)
     for i in range(n):
         y = (i / (n - 1) - 0.5) * (w - 0.1)
@@ -468,7 +499,7 @@ def bucket_shovel(b, width=3.5, scale=1.0):
     # hinge ears and upper lugs
     ye = min(0.78, w / 2 - 0.1)
     for sy in (-1, 1):
-        m.extrude([(0.42, -0.43), (0.10, 0.40), (-0.2, 0.25), (-0.3, 0.0), (-0.18, -0.26)], 0.12, plane='XZ',
+        m.extrude([(0.42, -0.43), (0.10, 0.28), (-0.2, 0.25), (-0.3, 0.0), (-0.18, -0.26)], 0.12, plane='XZ',
                   at=(0, sy * ye, 0))
         m.extrude([(0.05, 1.15), (0.05, 2.0), (-0.25, 1.82), (-0.42, 1.6), (-0.25, 1.4)], 0.12, plane='XZ',
                   at=(0, sy * (ye - 0.03), 0))
@@ -617,8 +648,10 @@ def grapple_orange_peel(b, tines=5, opening=0.6):
     inner[-1] = _add(path[-1], (0.0, 0.03))
 
     def tine(m, T):
-        m.loft([[_xz(T(o), -wd / 2), _xz(T(o), wd / 2), _xz(T(n), wd / 2), _xz(T(n), -wd / 2)]
-                for o, n, wd in zip(path, inner, wid)])
+        rings = [[_xz(T(o), -wd / 2), _xz(T(o), wd / 2), _xz(T(n), wd / 2), _xz(T(n), -wd / 2)]
+                 for o, n, wd in zip(path, inner, wid)]
+        m.loft(rings[:4], mat=["body", "body", "worn", "body", "body", "worn"])      # painted only outside, above the scrap
+        m.loft(rings[3:], mat="worn")
         m.cyl(0.06, 0.4, axis='Y', segs=8, mat="metal")
         m.beam(_xz(T((0.42, -0.2))), _xz(T((0.67, -0.42))), 0.08, 0.1)
     _claws(b, root, tine, tines, (0.44, -0.86), 52.0, max(0.0, min(1.0, opening)), (0.30, -0.42), (0.60, -0.42), 0.065)
@@ -646,11 +679,11 @@ def grapple_clamshell(b, width=1.3, opening=0.35):
     lug = (0.70, -0.12)
 
     def half(m, T):
-        m.extrude([T(p) for p in _strip(shell, 0.05)], width, plane='XZ')
+        m.extrude([T(p) for p in _strip(shell, 0.05)], width, plane='XZ', mat=_shell_mats(shell, 1))
         for sy in (-1, 1):
-            m.extrude([T(p) for p in side], 0.04, plane='XZ', at=(0, sy * (width / 2 + 0.02), 0))
+            _cheek(m, side, 0.04, sy * (width / 2 + 0.02), lead=(6,), z=-1.0, T=T)
         a, c = T((-0.39, -1.38)), T((-0.29, -1.36))
-        m.beam(_xz(a), _xz(c), width + 0.08, 0.05, mat="metal")
+        m.beam(_xz(a), _xz(c), width + 0.08, 0.05, mat="worn")
         r1 = T(lug)
         m.beam(_xz(r1, -width / 2), _xz(r1, width / 2), 0.12, 0.12)
     _claws(b, root, half, 2, piv, 48.0, max(0.0, min(1.0, opening)), (0.12, -0.66), lug, 0.07)
@@ -700,16 +733,16 @@ def bucket_loader(b, width=3.0, teeth=True, pin_spacing=1.2, scale=1.0):
     shell = [(1.50, -0.32), (0.44, -0.32), (0.22, -0.21), (0.13, 0.05), (0.15, 0.50), (0.29, 0.85), (0.50, 1.02),
              (0.66, 1.05)]
     m = MeshBuf()
-    m.extrude(_strip(shell, -0.045), w, plane='XZ')
+    m.extrude(_strip(shell, -0.045), w, plane='XZ', mat=_shell_mats(shell, 2))
     side = shell + [(1.02, 0.40)]
     for sy in (-1, 1):
-        m.extrude(side, 0.04, plane='XZ', at=(0, sy * (w / 2 + 0.02), 0))
+        _cheek(m, side, 0.04, sy * (w / 2 + 0.02), lead=(7, 8))
         m.extrude([(1.52, -0.33), (1.05, 0.40), (0.95, 0.40), (1.25, -0.33)], 0.03, plane='XZ',
-                  at=(0, sy * (w / 2 + 0.05), 0), mat="metal")
+                  at=(0, sy * (w / 2 + 0.05), 0), mat="worn")
     # spill guard
-    m.extrude(_strip([(0.60, 1.04), (0.80, 1.19)], 0.03), w * 0.94, plane='XZ')
+    m.extrude(_strip([(0.60, 1.04), (0.80, 1.19)], 0.03), w * 0.94, plane='XZ', mat=["worn"] + ["body"] * 5)
     # cutting edge
-    m.box((0.34, w + 0.08, 0.05), at=(1.45, 0, -0.335), mat="metal")
+    m.box((0.34, w + 0.08, 0.05), at=(1.45, 0, -0.335), mat="worn")
     if teeth:
         n = max(5, int(round(width / 0.4)) + 1)
         for i in range(n):
@@ -802,7 +835,7 @@ def bellcrank_loader(b, size=1.0):
 @part("Blade.Dozer", show=[{}, dict(style='S'), dict(style='U', width=4.3, height=1.9)])
 def blade_dozer(b, width=3.9, height=1.6, style='SU', push_spacing=None, lift_y=0.6):
     """Bulldozer blade: curved moldboard (concave towards +X) boxed at the back, bolt-on cutting edge and
-    end bits, end plates, rear stiffener ribs, push-arm / tilt / lift lugs.
+    end bits, end plates, rear stiffeners, push-arm / tilt / lift lugs.
     ORIGIN: centre of the REAR face at push-arm pin height, i.e. 0.5 m above the cutting edge (the blade
     spans z = -0.5 .. height-0.5).  The blade faces +X.
     Parameters: width (D6 3.3, D8 3.9, D10 4.9); height (1.3 / 1.6 / 2.1); style 'S' straight, 'SU'
@@ -825,25 +858,21 @@ def blade_dozer(b, width=3.9, height=1.6, style='SU', push_spacing=None, lift_y=
     else:
         st = [(-w / 2, 0.0), (w / 2, 0.0)]
     m = b.buf()
-    m.loft([[(x + dx, y, z) for x, z in prof] for y, dx in st])
+    m.loft([[(x + dx, y, z) for x, z in prof] for y, dx in st],            # the face the earth rolls up is bare, the back painted
+           mat=["worn"] * (len(front) - 1) + ["body"] * 4 + ["worn"] + ["body"] * 2)
     # end plates (project forward of the moldboard)
     plate = front + [(0.36 * k, h - 0.5), (0.0, 0.5 * h - 0.5), (0.0, -0.34), (0.22 * k, -0.5)]
     plate = [front[0], (0.60 * k, -0.2), (0.58 * k, h - 0.52), front[-1]] + plate[len(front):]
     for sy in (-1, 1):
-        m.extrude(plate, 0.05, plane='XZ', at=(fwd, sy * (w / 2 + 0.025), 0))
+        _cheek(m, plate, 0.05, sy * (w / 2 + 0.025), lead=(0, 1), z=-0.2, T=lambda p: (p[0] + fwd, p[1]))
     # cutting edge + end bits
     lo, up = front[0], front[1]
     tdir = _unit(_sub(up, lo)); nf = (tdir[1], -tdir[0])
     mid = _add(_add(lo, _mul(tdir, 0.09)), _mul(nf, 0.03))
     for (y0, d0), (y1, d1) in zip(st[:-1], st[1:]):
-        m.beam((mid[0] + d0, y0, mid[1]), (mid[0] + d1, y1, mid[1]), 0.30, 0.045, mat="metal", up=(nf[0], 0, nf[1]))
-    # rear structure: top rail, horizontal stiffener, vertical ribs
+        m.beam((mid[0] + d0, y0, mid[1]), (mid[0] + d1, y1, mid[1]), 0.30, 0.045, mat="worn", up=(nf[0], 0, nf[1]))
+    # rear structure: top rail, horizontal stiffener
     m.box((0.14, w - 2 * ww, 0.14), at=(0.30 * k, 0, h - 0.5 - 0.09))
-    rib = [(0.02, 0.5 * h - 0.52), (0.36 * k, h - 0.52), (0.24 * k, 0.5 * h - 0.5), (0.02, 0.0)]
-    nrib = max(3, int(round((w - 2 * ww) / 0.75)))
-    for i in range(nrib):
-        y = (i / (nrib - 1) - 0.5) * (w - 2 * ww - 0.3)
-        m.extrude(rib, 0.05, plane='XZ', at=(0, y, 0))
     m.box((0.12, w - 2 * ww, 0.3), at=(-0.05, 0, -0.1))
     py = (w - 0.8 if push_spacing is None else push_spacing) / 2
     for sy in (-1, 1):
@@ -928,9 +957,9 @@ def ripper_dozer(b, shanks=1, lift=1.0):
     ys = [0.0] if shanks < 3 else [-(bw / 2 - 0.2), 0.0, bw / 2 - 0.2]
     cx, cz = -0.40, 0.1
     for y in ys:
-        tb.extrude([(cx + x * big, cz + z * big) for x, z in shank], 0.1 * big, plane='XZ', at=(0, y, 0))
+        tb.extrude([(cx + x * big, cz + z * big) for x, z in shank], 0.1 * big, plane='XZ', at=(0, y, 0), mat="worn")
         tb.extrude([(cx + x * big, cz + z * big) for x, z in [(0.26, -0.70), (0.56, -0.92), (0.52, -1.05), (0.2, -0.98)]],
-                   0.13 * big, plane='XZ', at=(0, y, 0), mat="metal")
+                   0.13 * big, plane='XZ', at=(0, y, 0), mat="worn")
     b.commit("carriage", tb, parent=tool)
     # upper links and lift cylinders
     lo = _rot((-ll, 0), -phi)
@@ -975,14 +1004,14 @@ def auger(b, length=6.0, d=0.8):
     m = b.buf()
     m.box((rs * 1.7, rs * 1.7, 0.35), at=(0, 0, -0.175), mat="metal")
     m.cyl(rs * 1.5, 0.08, axis='Z', at=(0, 0, -0.36), segs=8, mat="metal")
-    m.cyl(rs, length - 0.55, axis='Z', at=(0, 0, -0.35 - (length - 0.55) / 2), segs=8, mat="metal")
-    _helix(m, rs * 0.9, r, -0.55, -(length - 0.3), 0.9 * d, t=max(0.03, 0.03 * d), mat="dark",
+    m.cyl(rs, length - 0.55, axis='Z', at=(0, 0, -0.35 - (length - 0.55) / 2), segs=8, mat="worn")
+    _helix(m, rs * 0.9, r, -0.55, -(length - 0.3), 0.9 * d, t=max(0.03, 0.03 * d), mat="worn",
            segs=12 if length / d < 12 else 8)
     # cutting head: two blades + pilot bit
     zb = -(length - 0.24)
     for sgn in (-1, 1):
-        m.box((r * 0.95, 0.06, 0.16), at=(sgn * r * 0.52, 0, zb), rot=(sgn * 25, 0, 0), mat="metal")
-    m.lathe([(rs * 1.1, -(length - 0.3)), (rs * 0.9, -(length - 0.12)), (0.0, -length)], axis='Z', segs=6, mat="metal",
+        m.box((r * 0.95, 0.06, 0.16), at=(sgn * r * 0.52, 0, zb), rot=(sgn * 25, 0, 0), mat="worn")
+    m.lathe([(rs * 1.1, -(length - 0.3)), (rs * 0.9, -(length - 0.12)), (0.0, -length)], axis='Z', segs=6, mat="worn",
             smooth=False)
     b.commit("auger", m)
     b.socket("tip", at=(0, 0, -length))
@@ -1065,7 +1094,7 @@ def drum_cutter(b, width=2.5, d=1.4):
     m = b.buf()
     m.lathe([(0.12, -width / 2 - 0.15), (0.12, -width / 2), (r + 0.03, -width / 2), (r + 0.03, -width / 2 + 0.06),
              (r, -width / 2 + 0.06), (r, width / 2 - 0.06), (r + 0.03, width / 2 - 0.06), (r + 0.03, width / 2),
-             (0.12, width / 2), (0.12, width / 2 + 0.15)], axis='Y', segs=24, mat="dark")
+             (0.12, width / 2), (0.12, width / 2 + 0.15)], axis='Y', segs=24, mat="worn")
     starts = 3
     per = max(6, int(round((width / 2) / 0.105)))
     lead = 2 * pi / starts * 1.6
@@ -1086,7 +1115,7 @@ def drum_cutter(b, width=2.5, d=1.4):
                 a3 = a + 1.0 * 0.13 / r
                 tip = (R * cos(a3), y, R * sin(a3))
                 m.raw(base + mid + [tip], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
-                                           (4, 5, 8), (5, 6, 8), (6, 7, 8), (7, 4, 8)], mat="metal")
+                                           (4, 5, 8), (5, 6, 8), (6, 7, 8), (7, 4, 8)], mat="worn")
     b.commit("drum", m)
     b.socket("axle_l", at=(0, width / 2 + 0.15, 0))
     b.socket("axle_r", at=(0, -width / 2 - 0.15, 0))

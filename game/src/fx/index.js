@@ -4,6 +4,7 @@
 //   sources.js    what gives off smoke, dust, water and fire
 //   moments.js    answers to the hand: landing, splash, leaves, the outline under what is held
 //   water.js      wakes and ripples            lights.js   glows, beacons, moths
+//   beams.js      beams of lighthouses in the haze
 //   flags.js      flags and windsocks          life.js     birds, butterflies, fireflies
 import { clamp } from '../util.js';
 import { Particles, air, blow } from './particles.js';
@@ -11,14 +12,15 @@ import { Sources, sourcesOf } from './sources.js';
 import { Moments } from './moments.js';
 import { Wakes } from './water.js';
 import { Lights } from './lights.js';
+import { Beams } from './beams.js';
 import { Flags } from './flags.js';
 import { Life } from './life.js';
 
 export function install(game) {
   const { world, clock } = game;
   const particles = new Particles(game.pipeline.overlay), sources = new Sources(game, particles), moments = new Moments(game, particles, sources);
-  const wakes = new Wakes(game), lights = new Lights(game), flags = new Flags(game), life = new Life(game, particles);
-  game.fx = { particles, sources, moments, wakes, lights, flags, life, ms: 0 };
+  const wakes = new Wakes(game), lights = new Lights(game), beams = new Beams(game), flags = new Flags(game), life = new Life(game, particles);
+  game.fx = { particles, sources, moments, wakes, lights, beams, flags, life, ms: 0 };
 
   let changed = true, look = 0, real = 0;
   for (const e of ['add', 'remove', 'change', 'load']) world.on(e, () => { changed = true; });
@@ -54,6 +56,7 @@ export function install(game) {
     wakes.update(clock.world);
     flags.update();
     lights.update();
+    beams.update();
     game.fx.ms += (performance.now() - start - game.fx.ms) * 0.05;
   });
 }

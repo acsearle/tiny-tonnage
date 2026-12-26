@@ -14,6 +14,7 @@ import { isWay } from '../nav.js';
 import { between, clamp, lerp, wrap } from '../util.js';
 
 const D = Math.PI / 180;
+const CURVE = 0.32;                   // radians: smaller turns are made while tracking along, larger ones on the spot, which tears up the ground
 // how each kind of front holds its bucket, degrees: at the first bite, at the end, while swinging, while dumping
 const STYLES = {
   hoe: { carry: -188, dump: -65 },
@@ -459,7 +460,7 @@ export class Digger {
     if (this.#onWay(x, z) > this.#onWay(...this.home)) return false;                 // never further into a road than where it was put
     let h = Math.atan2(-(z - actor.z), x - actor.x), back = false;
     if (Math.abs(wrap(h - actor.h)) > Math.PI / 2) { h = wrap(h + Math.PI); back = true; }
-    this.trip = { x, z, h, back, left: Math.hypot(x - actor.x, z - actor.z), stage: 'turn', time: 0 };
+    this.trip = { x, z, h, back, left: Math.hypot(x - actor.x, z - actor.z), stage: Math.abs(wrap(h - actor.h)) < CURVE ? 'drive' : 'turn', time: 0 };
     mover.stop();
     // tuck the arm in
     const c = this.#begin(), x0 = lerp(this.inner + this.size, arm.reach, 0.4), high = this.#over(x0, arm.ground(game, x0, arm.yaw.value) + 1.2 * this.size, this.hold.carry);
@@ -478,14 +479,15 @@ export class Digger {
     this.sound.engine = 0.7;
     if (trip.stage === 'turn') {
       if (mover.pivot(dt, trip.h, 0.12)) trip.stage = 'drive';
-      arm.yaw.set(arm.yaw.value - wrap(actor.h - before) / D);                      // the upper works keep looking the same way
     } else {
       const sign = trip.back ? -1 : 1, r = this.bones, x = actor.x + Math.cos(actor.h) * sign * r, z = actor.z - Math.sin(actor.h) * sign * r;
       const stop = game.traffic.hit(x, z, r * 0.8, actor) || trip.time > 60;
       const v0 = Math.min(actor.entry.speed * 0.7, 0.25 + trip.left * 0.6);
-      if (trip.back) { this.sound.beep = true; trip.left -= mover.reverse(dt, stop ? 0 : v0); } else trip.left -= this.#forward(dt, stop ? 0 : v0);
+      const to = Math.atan2(-(trip.z - actor.z), trip.x - actor.x) + (trip.back ? Math.PI : 0), bend = trip.left > 0.5 ? 2 * Math.sin(clamp(wrap(to - actor.h), -CURVE, CURVE)) / trip.left : 0;       // the arc that leads there
+      if (trip.back) { this.sound.beep = true; trip.left -= mover.reverse(dt, stop ? 0 : v0, bend); } else trip.left -= this.#forward(dt, stop ? 0 : v0, bend);
       if (trip.left < 0.1 || stop && Math.abs(mover.speed) < 0.05) trip.stage = 'done';
     }
+    arm.yaw.set(arm.yaw.value - wrap(actor.h - before) / D);                        // the upper works keep looking the same way
     if (trip.stage !== 'done') return;
     mover.stop();
     this.trip = null;
@@ -493,6 +495,6 @@ export class Digger {
     this.#settleIn();
   }
   /** Straight ahead: reverse() with the sign turned round. */
-  #forward(dt, target) { return -this.mover.reverse(dt, -target); }
+  #forward(dt, target, bend) { return -this.mover.reverse(dt, -target, -bend); }
 }
 const v = new THREE.Vector3(), w = new THREE.Vector3();

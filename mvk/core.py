@@ -54,6 +54,7 @@ MATS = {
     "body":   (0.78, 0.76, 0.72, 1.0),   # painted sheet metal / default clay
     "dark":   (0.20, 0.20, 0.21, 1.0),   # tyres, crawler shoes, belts, undercarriage
     "metal":  (0.52, 0.54, 0.57, 1.0),   # bare steel: rails, rams, bucket lips, wheels
+    "worn":   (0.20, 0.16, 0.14, 1.0),   # ground-engaging steel: oxide brown, paint long gone.  Buckets inside, teeth, blades
     "glass":  (0.42, 0.58, 0.70, 1.0),   # windows
     "accent": (0.86, 0.62, 0.18, 1.0),   # handrails, counterweights, hazard-coloured bits
     "cargo":  (0.60, 0.50, 0.40, 1.0),   # optional loads (ore, coal, logs)
@@ -243,7 +244,9 @@ def _frame(p0, p1, up=(0, 0, 1)):
 
 class MeshBuf:
     """Geometry accumulator.  Every primitive takes at=/rot= (degrees) placing it in the buffer,
-    plus mat= one of MATS and (where relevant) smooth=."""
+    plus mat= one of MATS and (where relevant) smooth=.
+    Where paint ends inside one solid, mat is a list: raw() and box() take one per face, loft() and extrude() one per
+    edge of the ring and two for the caps, lathe() one per step of the profile."""
 
     def __init__(self):
         self.verts = []
@@ -255,8 +258,8 @@ class MeshBuf:
         M = xform(at, rot, scale)
         base = len(self.verts)
         self.verts.extend(M @ Vector(v) for v in verts)
-        for f in faces:
-            self.faces.append((tuple(base + i for i in f), mat, smooth))
+        for k, f in enumerate(faces):
+            self.faces.append((tuple(base + i for i in f), mat if isinstance(mat, str) else mat[k], smooth))
         return self
 
     def merge(self, other, at=(0, 0, 0), rot=(0, 0, 0), scale=1.0):
@@ -343,6 +346,8 @@ class MeshBuf:
                     if len(ring) > 1:
                         c = len(verts); verts.append(ax(0, 0, t))
                         faces.append(tuple(ring + [c]))
+        if not isinstance(mat, str):                # the steps in turn, then caps like the first and the last
+            mat = [mat[k] for k in range(len(profile) - 1) for _ in range(m)] + [mat[0], mat[-1]]
         self.raw(verts, faces, at, rot, mat, smooth)
         return self
 
@@ -366,6 +371,9 @@ class MeshBuf:
                 pts = [Vector(p) for p in sections[k]]
                 for tri in tessellate_polygon([pts]):
                     faces.append(tuple(k * n + i for i in tri))
+        if not isinstance(mat, str):
+            strips = (len(sections) - 1) * m
+            mat = [mat[i % m] if i < strips else mat[m + (i - strips) * 2 // (len(faces) - strips)] for i in range(len(faces))]
         return self.raw(verts, faces, at, rot, mat, smooth)
 
     def extrude(self, profile, depth, plane='XZ', at=(0, 0, 0), rot=(0, 0, 0), mat="body", center=True,

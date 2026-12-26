@@ -4,7 +4,7 @@
 //   extend(points)           add to its end
 //   drive(dt, speed, ...)    one step along it: slows down for bends and for the end
 //   retrace(dt, speed)       back up exactly the way it came, trailers and all
-//   reverse(dt, speed, bend) back up freely;  pivot(dt, heading): turn on the spot (crawlers)
+//   reverse(dt, speed, bend) back up freely;  pivot(dt, heading): turn on the spot (crawlers, transporters)
 //   place(x, z, h, y), settle(dt)
 //
 // The leading axle is kept on the path and everything behind is dragged.  A machine whose leading wheels do not steer
@@ -37,6 +37,8 @@ export class Mover {
     this.rearSteer = knuckles.length > 0 && this.steered.every((k) => k.x < (front + rear) / 2);
     this.fixed = this.rearSteer ? front : rear;     // the axle that does not steer
     this.bend = 0;                    // radians per metre, now, smoothed
+    this.turning = 0;                 // radians per second, on the spot
+    this.sweep = null;                // [x, z, r]: the ground that it needs while it turns on the spot; others keep out of it (traffic.js)
     this.lift = null;                 // smoothed height and tilt
     this.deck = null;                 // (x, z) => height of a ramp of a building that it is on, or null: only who drives there knows of it (haul.js)
     this.trail = new Float32Array(TRAIL * (2 + U.length));
@@ -55,7 +57,7 @@ export class Mover {
     this.#chain();
     this.settle(1);
   }
-  stop() { this.points = []; this.at = 0; this.s = 0; this.speed = 0; }
+  stop() { this.points = []; this.at = 0; this.s = 0; this.speed = this.turning = 0; this.sweep = null; }
 
   /** World position of the front axle, and of the last one. */
   get front() { const { actor } = this, f = this.units[0].front; return [actor.x + Math.cos(actor.h) * f, actor.z - Math.sin(actor.h) * f]; }
@@ -208,15 +210,21 @@ export class Mover {
     this.trailLength = Math.min(TRAIL, this.trailLength + 1);
   }
 
-  /** Turn on the spot (crawlers).  Returns whether it faces `heading`. */
-  pivot(dt, heading, rate = 0.5) {
-    const { actor } = this, d = wrap(heading - actor.h);
-    actor.h = wrap(actor.h + clamp(d, -rate * dt, rate * dt));
+  /** Turn on the spot, about the point `about` ahead of the origin, at up to `rate` (0: come to rest), gathering and losing speed by `ease` radians
+   *  per second squared.  Returns whether it faces `heading`. */
+  pivot(dt, heading, rate = 0.5, { about = 0, ease = 0.3 } = {}) {
+    const { actor } = this, d = wrap(heading - actor.h), want = Math.sign(d) * Math.min(rate, Math.sqrt(2 * ease * Math.abs(d)) + 0.005), [x, z] = this.#point(about);
+    const most = (Math.abs(want) < Math.abs(this.turning) ? 2 : 1) * ease * dt;
+    this.turning += clamp(want - this.turning, -most, most);
+    const step = this.turning * dt, there = Math.abs(d) < 0.004 || step * d > 0 && Math.abs(step) >= Math.abs(d);
+    actor.h = wrap(actor.h + (there ? d : step));
+    this.#stand(about, x, z);
+    if (there) this.turning = 0;
     this.speed = 0;
     this.trailLength = 0;
     this.#chain();
     this.settle(dt);
-    return Math.abs(d) < 0.02;
+    return there;
   }
 
   #point(x) { const { actor } = this; return [actor.x + Math.cos(actor.h) * x, actor.z - Math.sin(actor.h) * x]; }

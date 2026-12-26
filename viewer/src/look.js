@@ -6,6 +6,7 @@ export const MATERIALS = {
   'MVK.Body':     { roughness: 0.55, metalness: 0.0 },
   'MVK.Dark':     { roughness: 0.90, metalness: 0.0 },
   'MVK.Metal':    { roughness: 0.45, metalness: 0.6 },
+  'MVK.Worn':     { roughness: 0.78, metalness: 0.35 },
   'MVK.Glass':    { roughness: 0.10, metalness: 0.0 },
   'MVK.Accent':   { roughness: 0.55, metalness: 0.0 },
   'MVK.Cargo':    { roughness: 1.00, metalness: 0.0 },

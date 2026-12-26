@@ -27,6 +27,9 @@ export class Traffic {
     for (self of actors) {
       if (self.held) continue;
       if (self.mover) self.mover.discs(put); else self.brain?.discs?.(put);
+      if (!self.mover?.sweep) continue;                                              // turns on the spot: a ring round it
+      const [x, z, r] = self.mover.sweep, n = Math.ceil((r - 2) * 2);
+      for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; put(x + Math.cos(a) * (r - 2), z + Math.sin(a) * (r - 2), 2); }
     }
   }
 

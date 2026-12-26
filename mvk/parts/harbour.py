@@ -505,8 +505,8 @@ def dock_lighthouse(b, height=22.0, cottage=True):
     for s in (-1, 1):
         m.lathe([(rl * 0.5, 0), (rl * 0.42, 0.14), (rl * 0.2, 0.22), (0, 0.24)], axis='X', at=(s * rl * 0.24, 0, 0.9),
                 rot=(0, 0, 0 if s > 0 else 180), segs=12, mat="lens")
-        b.light("beam_" + "ab"[s < 0], "beam", at=(s * (rl + 0.2), 0, 0.9), yaw=0 if s > 0 else 180, pitch=-4, range=90, angle=9,
-                core=3, parent=j)
+        b.light("beam_" + "ab"[s < 0], "beam", at=(s * (rl + 0.2), 0, 0.9), yaw=0 if s > 0 else 180, pitch=-5 if H > 18 else -4,
+                range=16 * H, angle=10, core=3, cd=9000 * H * H, parent=j)        # the beam comes down to the ground some 4 to 14 heights away
     b.commit("optic", m, parent=j)
     if cottage:
         b.light("door", "wall", at=(3.4, -r0 - 5.0, 2.7), pitch=-70)

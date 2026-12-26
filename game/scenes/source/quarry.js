@@ -27,6 +27,7 @@ export function build(b) {
   const pit = (x, z) => box(x, z, -186, -162, 90, -30, 26) - wob(x, z);
   const FACES = [[0, 10], [40, 18], [64, 26], [88, 34]];                            // from this distance the ground goes up to this height
   const benches = (d) => { let h = 1; for (const [from, y] of FACES) if (d > from) h = lerp(h, y, clamp((d - from) / 3.4, 0, 1)); return h; };
+  const walls = b.evened((x, z) => benches(pit(x, z)));
   const hill = (x, z) => {
     const q = -x * 0.55 - z * 0.83;
     return (33 + 7 * (noise(x, z, 60) - 0.4)) * smooth(96, 232, q + 26 * (noise(x, z, 70) - 0.5));
@@ -37,7 +38,7 @@ export function build(b) {
     let h = 7 * noise(x, z, 75) * works(x, z) + hill(x, z) * smooth(0, 26, box(x, z, -14, -184, 190, 40, 20) + wob(x, z));
     h += 9 * smooth(20, 80, x) * smooth(-172, -250, z) * noise(x + 90, z, 50);
     if (x > 200) h += 5 * smooth(206, 256, x) * noise(x, z, 60);
-    h = Math.min(h, benches(pit(x, z)));
+    h = Math.min(h, walls(x, z));
     if (lake(x, z) < 1.22) h = Math.min(h, lerp(-9, 1, smooth(0.62, 1.22, lake(x, z))));
     const p = pond(x, z);
     h = lerp(-6, lerp(-0.4, h, smooth(0, 26, p)), smooth(-9, 1, p));
@@ -246,7 +247,7 @@ export function build(b) {
   wood(['tree-birch', 'tree-broadleaf-small'], 126, 84, 140, 150, 8, 7);
   wood(['bush', 'bush-flowering', 'flowers'], -250, 60, 130, 252, 26, 10, (x, z) => b.world.surfaceAt(x, z) < 2);
   wood(['bush', 'bush-flowering', 'flowers'], 198, -250, 252, 250, 14, 10, (x, z) => b.world.surfaceAt(x, z) < 2);
-  wood(['boulder-large', 'rock-cluster', 'boulder', 'rock-outcrop'], -230, -232, -30, -30, 30, 9, (x, z) => { const d = pit(x, z); return [0, 40, 64].some((f) => d > f - 5 && d < f - 1) && !game.network.nearest(x, z, 'road', 23); });
+  wood(['boulder-large', 'rock-cluster', 'boulder'], -230, -232, -30, -30, 30, 9, (x, z) => { const d = pit(x, z); return [0, 40, 64].some((f) => d > f - 5 && d < f - 1) && !game.network.nearest(x, z, 'road', 23); });
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.2; for (let r = 8; r < 30; r += 0.5) { const x = -214 + r * Math.cos(a), z = 190 + r * Math.sin(a); if (pond(x, z) > -1.2) { P(i % 3 ? 'reeds' : 'pond-rocks', x, z, i * 40); break; } } }
   P('tree-birch', -228, 174, 0); P('tree-birch', -224, 171, 60); P('tree-blossom', -198, 214, 0); P('tree-broadleaf', -233, 205, 0);
   P('lily-pads', -210, 188, 0); P('lily-pads', -217, 193, 90);

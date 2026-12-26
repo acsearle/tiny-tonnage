@@ -769,16 +769,17 @@ def blade_grader(b, width=4.9, scale=1.0, drawbar=2.72, drop=1.38, angle=25.0, s
     inner = [(cx - (r - 0.04) * cos(radians(a)) + 0.0, zmid + (r - 0.04) * sin(radians(a)))
              for a in [-42 + 90 * i / n for i in range(n + 1)]]
     g = b.buf()
-    g.extrude([(x - 0.04, z) for x, z in outer] + inner[::-1], width, plane='XZ', at=(0, shift, 0))
+    g.extrude([(x - 0.04, z) for x, z in outer] + inner[::-1], width, plane='XZ', at=(0, shift, 0),
+              mat=["body"] * (n + 1) + ["worn"] * (n + 1) + ["body"] * 2)                  # bare in front, painted behind
     zbot = outer[0][1]
-    g.box((0.05, width + 0.04, 0.16 * s), at=(outer[0][0] + 0.0, shift, zbot + 0.07 * s), rot=(0, 20, 0), mat="metal")
+    g.box((0.05, width + 0.04, 0.16 * s), at=(outer[0][0] + 0.0, shift, zbot + 0.07 * s), rot=(0, 20, 0), mat="worn")
     xb = cx - r - 0.06
     for z in (zmid + 0.2 * s, zmid - 0.15 * s):
         g.box((0.1 * s, width * 0.82, 0.1 * s), at=(xb - 0.02 + (0.05 * s if z < zmid else 0.03 * s), shift, z))
     for sy in (1, -1):
         g.beam((0, sy * 0.6 * s, -0.05 * s), (xb + 0.02, sy * 0.6 * s, zmid + 0.2 * s), 0.14 * s, 0.14 * s)
-        g.beam((-0.1 * s, sy * 0.6 * s, -0.05 * s), (xb + 0.06 * s, sy * 0.6 * s, zmid - 0.15 * s), 0.1 * s, 0.1 * s)
-        g.box((0.12 * s, 0.04, 0.62 * s), at=(cx - r * 0.72, shift + sy * (width / 2 + 0.02), zmid + 0.02 * s), mat="metal")
+        g.beam((-0.1 * s, sy * 0.6 * s, -0.05 * s), (xb, sy * 0.6 * s, zmid - 0.15 * s), 0.1 * s, 0.1 * s)
+        g.box((0.12 * s, 0.04, 0.62 * s), at=(cx - r * 0.72, shift + sy * (width / 2 + 0.02), zmid + 0.02 * s), mat="worn")
     g.cyl(0.3 * s, 0.16 * s, axis='Z', at=(0, 0, 0.02 * s), segs=10)
     b.commit("moldboard", g, parent=piv)
     b.rig(b.empty("tip", at=(outer[0][0], shift, zbot), parent=piv), name="tip")

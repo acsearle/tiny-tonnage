@@ -52,6 +52,7 @@ export const SLOTS = {
   roof: ['#6e8796', 0.6, 0.1], timber: ['#d9a566', 0.8, 0], leaf: ['#4f8f47', 0.9, 0], leaf2: ['#7fb050', 0.9, 0],
   flower: ['#f27aa0', 0.8, 0], bark: ['#8d6a4a', 0.95, 0], rock: ['#b3b2ac', 0.9, 0], hivis: ['#ff6a13', 0.6, 0],
   skin: ['#d9a07a', 0.8, 0], lens: ['#fff6da', 0.2, 0], beacon: ['#ff9a1f', 0.25, 0],
+  worn: ['#7b7069', 0.78, 0.35],        // steel that digs: blades, teeth, buckets inside
   box0: ['#d8402f', 0.55, 0], box1: ['#2a78bd', 0.55, 0], box2: ['#f2b01e', 0.55, 0], box3: ['#e8742a', 0.55, 0],
   box4: ['#e9ecea', 0.55, 0], box5: ['#2f9b74', 0.55, 0],
 };

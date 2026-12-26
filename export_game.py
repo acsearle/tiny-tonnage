@@ -22,7 +22,7 @@ OUT = os.path.join(ROOT, "out", "game")
 # What a surface is.  paint / body / frame are the three colours of a vehicle's paint scheme; box0-5 are containers.
 SLOTS = ["paint", "body", "frame", "rim", "dark", "metal", "glass", "accent", "cargo", "concrete", "terrain", "water",
          "trim", "white", "red", "brick", "roof", "timber", "leaf", "leaf2", "flower", "bark", "rock", "hivis", "skin",
-         "lens", "beacon", "box0", "box1", "box2", "box3", "box4", "box5"]
+         "lens", "beacon", "worn", "box0", "box1", "box2", "box3", "box4", "box5"]
 SLOT = {s: i for i, s in enumerate(SLOTS)}
 # The kit's 'body' material becomes a paint slot according to the part it belongs to (first match wins).
 ZONES = [(re.compile(p), s) for p, s in [

@@ -1121,8 +1121,8 @@ def excavator_mini(b, boom_angle=28.0, stick_angle=-104.0, bucket_angle=-62.0, s
     m = b.buf()
     for s in (1, -1):
         m.beam((0, s * 0.34, 0), (1.02, s * 0.34, -0.10), 0.10, 0.12, mat="body")
-    m.extrude([(1.02, -0.33), (1.10, -0.33), (1.06, -0.10), (1.10, 0.12), (1.04, 0.12), (0.98, -0.10)], 1.74, plane='XZ')
-    m.box((0.04, 1.74, 0.07), at=(1.09, 0, -0.29), mat="metal")
+    m.extrude([(1.02, -0.33), (1.10, -0.33), (1.06, -0.10), (1.10, 0.12), (1.04, 0.12), (0.98, -0.10)], 1.74, plane='XZ', mat=["worn"] * 3 + ["body"] * 5)
+    m.box((0.04, 1.74, 0.07), at=(1.09, 0, -0.29), mat="worn")
     v.commit("blade", m, parent=j)
     tu = v.joint("turret", "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=60)
     m = b.buf()
@@ -1171,13 +1171,13 @@ def _bucket(m, w, r=0.46, mat="body"):
     """Loader bucket about its pin: floor level at z=-0.33, opening to +X."""
     prof = [(0.98 * r / 0.46 * 0.95, -0.33), (0.05, -0.33), (-0.10, -0.18), (-0.10, 0.18), (0.12, 0.42), (0.20, 0.38), (-0.02, 0.14), (-0.02, -0.16), (0.09, -0.26),
             (0.98 * r / 0.46 * 0.95, -0.29)]
-    m.extrude(prof, w, plane='XZ', mat=mat)
+    m.extrude(prof, w, plane='XZ', mat=["worn"] * 2 + [mat] * 3 + ["worn"] * 7)                            # painted behind only
     side = [(0.88, -0.33), (0.05, -0.33), (-0.10, -0.18), (-0.10, 0.18), (0.12, 0.42), (0.20, 0.38), (0.62, -0.10)]
     for s in (1, -1):
-        m.extrude(side, 0.05, plane='XZ', at=(0, s * (w / 2 - 0.01), 0), mat=mat)
-    m.box((0.16, w, 0.05), at=(0.92, 0, -0.32), mat="metal")
+        m.extrude(side, 0.05, plane='XZ', at=(0, s * (w / 2 - 0.01), 0), mat=[mat] * 5 + ["worn"] * 2 + (["worn", mat] if s > 0 else [mat, "worn"]))
+    m.box((0.16, w, 0.05), at=(0.92, 0, -0.32), mat="worn")
     for i in range(7):
-        m.box((0.16, 0.08, 0.05), at=(1.04, (i - 3) * (w - 0.12) / 6, -0.31), mat="metal")
+        m.box((0.16, 0.08, 0.05), at=(1.04, (i - 3) * (w - 0.12) / 6, -0.31), mat="worn")
 
 
 @vehicle("Loader.Backhoe", show=[{}, dict(lift=50.0, tilt=-40.0, boom_angle=25.0, stick_angle=-80.0, bucket_angle=-60.0, swing=35.0)])
@@ -1223,7 +1223,9 @@ def loader_backhoe(b, lift=8.0, tilt=14.0, boom_angle=62.0, stick_angle=-146.0, 
     for s in (1, -1):
         y = s * 0.70
         m.beam((0, y, 0), (1.25, y, -0.42), 0.10, 0.22, mat="body")
-        m.beam((1.18, y, -0.36), (ax, y, az), 0.10, 0.20, mat="body")
+        end = Vector((1.18, y, -0.36)).lerp(Vector((ax, y, az)), 0.84)
+        m.beam((1.18, y, -0.36), end, 0.10, 0.20, mat="body")
+        m.beam(end, (ax, y, az), 0.10, 0.20, mat="worn")                        # comes through the back of the bucket
         m.cyl(0.10, 0.30, axis='Y', at=(0, s * 0.62, 0), mat="metal", segs=8)
         m.cyl(0.09, 0.16, axis='Y', at=(ax, y, az), mat="metal", segs=8)
         m.box((0.16, 0.12, 0.30), at=(1.08, y, -0.20), mat="body")
@@ -1234,7 +1236,8 @@ def loader_backhoe(b, lift=8.0, tilt=14.0, boom_angle=62.0, stick_angle=-146.0, 
     m = b.buf()
     _bucket(m, 2.32)
     for s in (1, -1):
-        m.box((0.16, 0.05, 0.55), at=(-0.10, s * 0.50, 0.10), mat="metal")
+        m.box((0.14, 0.05, 0.55), at=(-0.11, s * 0.50, 0.10), mat="metal")
+        m.box((0.15, 0.20, 0.24), at=(0.045, s * 0.70, 0), mat="worn")          # pockets for the ends of the arms
     v.commit("shovel", m, parent=ti)
     v.point("tip", (1.0, 0, -0.33), parent=ti)
     q = lambda p: tuple(Vector((px, pz)) + Vector(_rot(p, lift)))
@@ -1444,8 +1447,8 @@ def drill_piling(b, slew=0.0, drill=6.2, mast=0.0, height=18.0):
     P = [(cos(2 * pi * i / 10), sin(2 * pi * i / 10), zt_ - 0.35 - pitch * i / 10) for i in range(n + 1)]
     for a, c in zip(P[:-1], P[1:]):
         m.loft([[(a[0] * q, a[1] * q, a[2] + e) for q, e in ((0.08, 0), (r, 0), (r, 0.05), (0.08, 0.05))],
-                [(c[0] * q, c[1] * q, c[2] + e) for q, e in ((0.08, 0), (r, 0), (r, 0.05), (0.08, 0.05))]], mat="accent")
-    m.cyl(0.12, 0.3, axis='Z', at=(0, 0, zt_ - 3.1), mat="dark", segs=6, r2=0.10)
+                [(c[0] * q, c[1] * q, c[2] + e) for q, e in ((0.08, 0), (r, 0), (r, 0.05), (0.08, 0.05))]], mat="worn")
+    m.cyl(0.12, 0.3, axis='Z', at=(0, 0, zt_ - 3.1), mat="worn", segs=6, r2=0.10)
     v.commit("kelly", m, parent=au)
     v.point("tip", (0, 0, zt_ - 3.2), parent=dj)
     # rope from the mast head to the swivel on the kelly

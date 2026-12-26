@@ -37,6 +37,20 @@ export const GROUND = /* glsl */`
     float w = groundAt(p - vec2(e, 0)), o = groundAt(p + vec2(e, 0)), n = groundAt(p - vec2(0, e)), s = groundAt(p + vec2(0, e));
     return vec4(normalize(vec3(w - o, 2.0 * e, n - s)), groundAt(p) - 0.25 * (w + o + n + s));
   }
+  /** The same of the ground as a cubic spline: natural slopes get their light from this, or the triangles would show as a quilt. */
+  vec4 groundSpline(vec2 p) {
+    ivec2 last = textureSize(tHeight, 0) - 1;
+    vec2 uv = (p + 0.5 * worldSize) / ${CELL.toFixed(1)}, f = fract(uv), g = 1.0 - f;
+    ivec2 at = ivec2(floor(uv));
+    mat4x2 w = mat4x2(g * g * g, 4.0 - 6.0 * f * f + 3.0 * f * f * f, 4.0 - 6.0 * g * g + 3.0 * g * g * g, f * f * f) / 6.0;
+    mat4x2 d = mat4x2(-0.5 * g * g, 1.5 * f * f - 2.0 * f, 2.0 * g - 1.5 * g * g, 0.5 * f * f);
+    mat4x2 c = mat4x2(g, 3.0 * f - 2.0, 3.0 * g - 2.0, f);
+    vec3 sum = vec3(0.0);              // slope, curvature
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+      sum += texelFetch(tHeight, clamp(at + ivec2(i - 1, j - 1), ivec2(0), last), 0).r * vec3(d[i].x * w[j].y, w[i].x * d[j].y, c[i].x * w[j].y + w[i].x * c[j].y);
+    }
+    return vec4(normalize(vec3(-sum.x, ${CELL.toFixed(1)}, -sum.y)), -0.15 * sum.z);
+  }
   /** The kind of surface at p, the kind next to it and about how many metres it is to the border (at most 1).
    *  The nine cells round the point vote with the weights of a quadratic spline: smooth outlines from a coarse grid, also
    *  where it steps along a slanting edge.  Outlines between soft kinds wander; built surfaces keep straight edges. */
@@ -424,6 +438,10 @@ function landMaterial(uniforms) {
           int above, beside; float inside;
           groundKind(p - 2.5 * normalize(shape.xz), above, beside, inside);
           wallHere = ${built('above')};
+        }
+        if (!wallHere && steep > 0.02) {
+          shape = groundSpline(p);
+          steep = 1.0 - shape.y;
         }
         if (wallHere) {                                    // a quay or retaining wall
           float u = alongX ? p.x : p.y, seams = max(grid1(u / 8.0, 0.008), grid1((vWorld.y - 0.6) / 2.4, 0.02));

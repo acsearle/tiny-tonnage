@@ -4,6 +4,7 @@
 //   go(goal, options)         find a way to [x, z] and drive it; false if there is none or it gave up
 //   follow(options)           drive along the path that the mover has; false if it gave up
 //   back(metres, bend)        back up with the beeper on: the way it came if it remembers it, otherwise freely
+//   toward(goal, options)     lay a way to [x, z], turning on the spot first if it has to and can;  spin(heading): only turn
 //   wait(seconds)  pose({ joint: value })  search()  fail()
 //
 // When something is in the way: wait a moment; if two wait for each other one of them gives way; sound the horn, drive round
@@ -31,6 +32,9 @@ export class Driver {
     this.radius = Math.min(mover.width / 2 + 0.6, 5.2);
     this.turn = Math.max(actor.entry.radius ?? 8, mover.wheelbase * 1.3);
     this.crawls = !actor.model.wheels.length && !mover.towing;                       // on tracks: turns on the spot
+    this.spins = !!actor.entry.spins && !mover.towing;                               // on wheels that all steer: does so too, with care, see spin()
+    this.middle = (mover.units[0].min + mover.units[0].max) / 2;                     // of its body, ahead of the origin
+    this.dizzy = 0;                   // no other try to turn on the spot before this time
     this.off = 0; this.arc = [];      // see route()
     this.rests = 0;                   // since the first of these failures
     this.taste = 'hard';
@@ -172,13 +176,113 @@ export class Driver {
     const avoid = options.avoid ?? this.#giants();
     return (avoid && this.route(goal, { ...options, avoid })) ?? this.route(goal, options);
   }
+  /** way(), after a turn on the spot if it `spins` and does not get there with a gentle curve.  Where there is no room to turn it first rolls to where
+   *  there is, straight ahead or back. */
+  *toward(goal, options = {}) {
+    let way = this.way(goal, options);
+    for (let tries = 0; tries < 2 && typeof way === 'number' && this.spins; tries++) {
+      if (!(yield* this.spin(this.actor.h + this.off)) && (tries || !(yield* this.#shift()))) break;
+      yield* this.search();
+      way = this.way(goal, options);
+    }
+    return typeof way === 'number' && this.spins ? this.way(goal, { ...options, spin: false }) : way;
+  }
+  #centre(d = 0) { const { x, z, h } = this.actor; return [x + Math.cos(h) * (this.middle + d), z - Math.sin(h) * (this.middle + d)]; }
+  /** Would its body, about x, z and facing h, stand clear of buildings and on ground that it may stand on?  Traffic does not count. */
+  #stands(x, z, h, y) {
+    const { mover, game } = this, { nav } = game, { min, max } = mover.units[0], u = (max - min) / 2 + 0.2, v = mover.width / 2 + 0.2, c = Math.cos(h), s = Math.sin(h);
+    const clear = (a, b) => {
+      const px = x + c * a - s * b, pz = z - s * a - c * b, i = Math.floor(px / 2) * 2 + 0.5, j = Math.floor(pz / 2) * 2 + 0.5;
+      if (nav.built(px, pz) || nav.kind[nav.index(px, pz)] === RAIL) return false;
+      if (nav.clearance(px, pz) <= 0 && !(nav.built(i, j) || nav.built(i + 1, j) || nav.built(i, j + 1) || nav.built(i + 1, j + 1))) return false;       // not just a cell with a building in its other half
+      return Math.abs(game.ground(px, pz, y) - y) < 0.8 + 0.15 * u;                  // nor over the edge of a bridge
+    };
+    for (let a = -u; a < u + 1; a += 1.5) if (!clear(Math.min(a, u), v) || !clear(Math.min(a, u), -v)) return false;
+    for (let b = -v; b < v; b += 1.5) if (!clear(u, b) || !clear(-u, b)) return false;
+    return true;
+  }
+  /** Is there room to turn by `turn` radians about x, z, from heading h?  Never on a level crossing. */
+  swings(turn, x, z, h, y) {
+    const { min, max } = this.mover.units[0], u = (max - min) / 2, n = Math.ceil(Math.abs(turn) * u / 1.2);
+    if (this.game.trains.crossings.some((c) => Math.hypot(c.x - x, c.z - z) < u + 4)) return false;
+    for (let k = 1; k <= n; k++) if (!this.#stands(x, z, h + turn * k / n, y)) return false;
+    return true;
+  }
+  /** Roll straight to the nearest place where it can turn on the spot.  False if there is none, or if somebody is in the way. */
+  *#shift() {
+    const { mover, actor, game } = this, { h } = actor, shut = [false, false];
+    if (game.clock.world < this.dizzy) return false;
+    yield* this.search();
+    for (let d = 2; d <= 26; d += 2) for (const back of [0, 1]) {
+      const way = back ? -d : d, [x, z] = this.#centre(way), y = game.ground(x, z, actor.y);
+      if (shut[back] ||= !this.#stands(x, z, h, y)) continue;
+      if (!this.swings(2 * Math.PI, x, z, h, y)) continue;
+      const [px, pz] = back ? mover.rear : mover.front;
+      mover.follow([[px + Math.cos(h) * way, pz - Math.sin(h) * way]], !!back);
+      this.look = 0;
+      for (let waited = 0; !mover.done && waited < 6; yield) waited = this.drive() > this.dt * 0.1 ? 0 : waited + this.dt;
+      const there = mover.done;
+      mover.stop();
+      this.look = 0;
+      this.sound.beep = false;
+      return there;
+    }
+    return false;
+  }
+  /** Who is in the way of the next `turn` radians?  `all`: also those who are coming. */
+  #meets(turn, all) {
+    const { mover, actor, game } = this, { min, max } = mover.units[0], u = (max - min) / 2, v = mover.width / 2, [x, z] = this.#centre(), r = Math.hypot(u, v), others = game.traffic.near(x, z, r + (all ? 14 : 0.5), actor);
+    for (let k = 0; k < others.length; k += 4) {
+      const dx = others[k] - x, dz = others[k + 1] - z, o = others[k + 3], m = o.mover;
+      if (all && m?.speed > 0.4) { const [px, pz] = m.where(m.speed * 1.5, there); if (Math.hypot(px - x, pz - z) < r + m.width / 2) return o; }
+      const gap = (a) => { const c = Math.cos(actor.h + a), s = Math.sin(actor.h + a); return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - u), Math.max(0, Math.abs(dx * s + dz * c) - v)) - others[k + 2]; };
+      const least = Math.min(0.3, gap(0) - 0.05);                                    // what is close already may stay so
+      for (let i = 1, n = Math.ceil(Math.abs(turn) / 0.1); i <= n; i++) if (gap(turn * i / n) < least) return o;
+    }
+    return null;
+  }
+  /** Turn on the spot to `heading`, slowly, about the middle of the body: the short way or, if there is no room, the other.  False if neither
+   *  is free, or if others stay in the way. */
+  *spin(heading) {
+    const { mover, actor, game } = this, { min, max } = mover.units[0], r = Math.hypot((max - min) / 2, mover.width / 2) + 0.4, d = wrap(heading - actor.h), [x, z] = this.#centre();
+    if (Math.abs(d) < 0.02) return true;
+    if (game.clock.world < this.dizzy) return false;
+    const turn = [d, d - Math.sign(d) * 2 * Math.PI].find((a) => this.swings(a, x, z, actor.h, actor.y));
+    if (turn === undefined) return false;
+    yield* this.wait(0.8);
+    const rate = 1.3 * this.cruise / r, how = { about: this.middle, ease: rate / 2.5 };
+    let left = turn, look = 0, blocked = 0, hit = null;
+    this.waiting = true;                                                             // whoever stands behind it is in a queue
+    for (let there = false; !there; yield) {
+      if (--look < 0) {
+        look = 4;
+        hit = this.blocker = mover.sweep ? this.#meets(clamp(left, -0.5, 0.5)) : this.#meets(left, true);
+        if (!hit) mover.sweep ??= [x, z, r];
+        else if (hit.brain?.queues) hit.brain.asked = game.clock.world + 1;
+      }
+      const h = actor.h;
+      there = mover.pivot(this.dt, h + clamp(left, -3, 3), hit ? 0 : rate, how) && Math.abs(left) < 3;
+      left -= wrap(actor.h - h);
+      this.sound.engine = hit ? 0.15 : 0.55;
+      if (!hit) blocked = 0; else if (mover.sweep || !hit.mover?.sweep) blocked += this.dt;               // another that turns will be done soon
+      if (blocked > 25) break;
+    }
+    mover.sweep = this.blocker = null;
+    mover.turning = 0;
+    this.waiting = false;
+    this.look = 0;
+    if (blocked > 25) { this.dizzy = game.clock.world + 30; return false; }
+    mover.stop();
+    yield* this.wait(0.8);
+    return true;
+  }
   /** Drive to [x, z]. */
   *go(goal, options = {}) {
     const { mover, actor } = this;
     for (let tries = 0, wedged = 0; tries < 10 && wedged < 3; tries++) {
       yield* this.search();
       const plan = tries > 2 ? { ...options, radius: Math.min(options.radius ?? this.radius, mover.width / 2 + 0.1) } : options;          // at last it squeezes through
-      const way = this.way(goal, plan), arc = this.arc;
+      const way = yield* this.toward(goal, plan), arc = this.arc;
       if (way === true) return yield* this.follow(options);
       if (way === null) return false;                                                // no way there at all
       if (this.crawls && tries < 2) {                                                // on the spot
@@ -197,7 +301,7 @@ export class Driver {
 
   /** Give the mover a path to the goal that it can begin from the way it faces.  Returns true, null (no way) or, if there is no
    *  room to turn towards it, the bend for backing up. */
-  route(goal, { taste = this.taste, radius = this.radius, avoid = null, rest = [] } = {}) {
+  route(goal, { taste = this.taste, radius = this.radius, avoid = null, rest = [], spin = this.spins } = {}) {
     const { nav } = this.game, { mover, actor } = this, [x, z] = mover.front, R = this.turn;
     const path = nav.path(x, z, ...goal, radius, { taste, avoid, turn: 0 });
     if (!path || path.length < 2) return null;
@@ -210,11 +314,11 @@ export class Driver {
     };
     if (direct(1, x, z, actor.h) < 0.45) return finish([], 1);
     // turn on a circle, left or right, until it faces a later corner of the path
-    const d = this.off = wrap(Math.atan2(-(path[1][1] - z), path[1][0] - x) - actor.h), side = Math.sign(d) || 1;
+    const [cx, cz] = this.spins ? this.#centre() : [x, z], d = this.off = wrap(Math.atan2(-(path[1][1] - cz), path[1][0] - cx) - actor.h), side = Math.sign(d) || 1;
     for (const turn of [side, -side]) {
       let px = x, pz = z, h = actor.h;
       const arc = [];
-      for (let a = 0; a < 5.6; a += 0.17) {
+      for (let a = 0; a < (spin ? 1.2 : 5.6); a += 0.17) {                             // no long way round for one that can turn on the spot
         h += turn * 0.17;
         const qx = px + Math.cos(h) * 0.17 * R, qz = pz - Math.sin(h) * 0.17 * R;
         if (!sees(px, pz, qx, qz)) break;
@@ -371,7 +475,7 @@ export class Driver {
     yield* this.search();
     if (this.around(other)) return true;
     if (other && this.leg) return undefined;                                        // on a road: after a while it goes on
-    if (this.recover?.()) return true;
+    if (this.recover && (yield* this.recover())) return true;
     if (this.leg && ++this.failures > 1) yield* this.hop();
     return false;
   }
@@ -404,7 +508,7 @@ export class Driver {
     if (!join) return false;
     const avoid = [];
     if (other) (other.mover ?? other.brain).discs?.((x, z, r) => avoid.push(x, z, r));
-    const start = mover.s, rest = mover.points, at = mover.at, way = this.route([join[0], join[1]], { avoid, radius: Math.min(this.radius, w + 0.4) });
+    const start = mover.s, rest = mover.points, at = mover.at, way = this.route([join[0], join[1]], { avoid, radius: Math.min(this.radius, w + 0.4), spin: false });
     const detour = mover.points, length = mover.left();
     let passes = way === true;
     if (passes) mover.ahead(1, length + 12, 1.5, (x, z, d) => {

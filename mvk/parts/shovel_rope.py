@@ -7,6 +7,7 @@ and is racked in / out through the saddle blocks (crowd).  Hoist ropes run from 
 POINT SHEAVES down to the dipper bail.
 """
 from mvk.core import part, sock, xform
+from mvk.parts.implements import _cheek
 
 SHIPPER_FRAC = 0.42          # shipper shaft position along the boom
 HANDLE_SEAT = 0.62           # handle centreline above the shipper shaft axis (rack on the pinion), x boom scale
@@ -148,20 +149,20 @@ def dipper_rope_shovel(b, width=4.6, depth=3.2, handle=11.0, gauge=5.2, bail_ang
     tw = 0.22 * k
     side = [(0, zd), (depth, zd + 0.15 * k), (depth + 0.25 * k, zl), (depth * 0.55, zl - 0.5 * k), (0, zb_)]
     for sy in (-1, 1):
-        m.extrude(side, tw, plane='XZ', at=(0, sy * (width / 2 + tw / 2), 0))
-    m.box((tw, width, zb_ - zd), at=(tw / 2, 0, (zb_ + zd) / 2))
+        _cheek(m, side, tw, sy * (width / 2 + tw / 2), lead=(1,), z=0.9 * k, up=True)                      # bare inside and round the lip
+    m.box((tw, width, zb_ - zd), at=(tw / 2, 0, (zb_ + zd) / 2), mat=["body"] * 3 + ["worn"] + ["body"] * 2)
     m.raw([(depth - tw, -width / 2, zd + 0.15 * k), (depth, -width / 2, zd + 0.15 * k), (depth + 0.25 * k, -width / 2, zl),
            (depth + 0.25 * k - tw, -width / 2, zl), (depth - tw, width / 2, zd + 0.15 * k), (depth, width / 2, zd + 0.15 * k),
            (depth + 0.25 * k, width / 2, zl), (depth + 0.25 * k - tw, width / 2, zl)],
-          [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+          [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], mat="worn")
     # lip band and teeth
-    m.box((0.5 * k, width + 2 * tw + 0.1 * k, 0.35 * k), at=(depth + 0.2 * k, 0, zl - 0.1 * k), rot=(0, -5, 0), mat="dark")
+    m.box((0.5 * k, width + 2 * tw + 0.1 * k, 0.35 * k), at=(depth + 0.2 * k, 0, zl - 0.1 * k), rot=(0, -5, 0), mat="worn")
     n = max(5, int(round(width / 0.62)))
     for i in range(n):
         y = -width / 2 + (i + 0.5) * width / n
         m.raw([(depth + 0.0 * k, y - 0.13 * k, zl), (depth + 0.42 * k, y - 0.13 * k, zl), (depth + 0.42 * k, y + 0.13 * k, zl),
                (depth + 0.0 * k, y + 0.13 * k, zl), (depth + 0.36 * k, y - 0.05 * k, zl + 0.75 * k), (depth + 0.36 * k, y + 0.05 * k, zl + 0.75 * k)],
-              [(0, 1, 2, 3), (0, 4, 1), (1, 4, 5, 2), (2, 5, 3), (3, 5, 4, 0)], mat="metal")
+              [(0, 1, 2, 3), (0, 4, 1), (1, 4, 5, 2), (2, 5, 3), (3, 5, 4, 0)], mat="worn")
     # pitch braces: handle beams down to the dipper back near the door
     for sy in (-1, 1):
         y = sy * min(hy, width / 2 - 0.3 * k)
@@ -170,7 +171,7 @@ def dipper_rope_shovel(b, width=4.6, depth=3.2, handle=11.0, gauge=5.2, bail_ang
 
     # door (hinged at the back wall's lower edge, swings down / back)
     d = b.buf()
-    d.box((depth + 0.1 * k, width + 2 * tw, 0.2 * k), at=((depth + 0.1 * k) / 2, 0, -0.1 * k), mat="dark")
+    d.box((depth + 0.1 * k, width + 2 * tw, 0.2 * k), at=((depth + 0.1 * k) / 2, 0, -0.1 * k), mat=["dark", "worn"] + ["dark"] * 4)
     for sy in (-1, 1):
         d.box((depth * 0.9, 0.25 * k, 0.3 * k), at=(depth * 0.45, sy * width * 0.3, -0.3 * k))
     d.box((0.5 * k, 0.5 * k, 0.45 * k), at=(depth, 0, -0.35 * k), mat="metal")          # latch

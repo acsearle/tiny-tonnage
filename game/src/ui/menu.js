@@ -110,10 +110,10 @@ export class Menu {
     };
     const onOff = (name, label) => choice(label, [['Off', false], ['On', true]], !!settings[name], (v) => game.set(name, v));
     const quality = Object.entries(QUALITY).find(([, q]) => Object.entries(q).every(([k, v]) => settings[k] === v))?.[0];
-    const toggles = [['clouds', 'Clouds'], ['grass', 'Long grass'], ['bloom', 'Glow']].filter(([name]) => name in settings);
+    const toggles = [['clouds', 'Clouds'], ['grass', 'Long grass']].filter(([name]) => name in settings);
     return [h('div.columns', {},
       h('section', {}, h('h2', {}, 'View'),
-        slider('fov', 1, 40, 'Perspective', 'Isometric', 'Drone'), slider('outline', 0, 1, 'Outlines', 'None', 'Strong'), slider('tilt', 0, 1, 'Miniature blur', 'None', 'Strong'),
+        slider('fov', 1, 40, 'Perspective', 'Isometric', 'Drone'), slider('outline', 0, 1, 'Outlines', 'None', 'Strong'), slider('tilt', 0, 1, 'Miniature blur', 'None', 'Strong'), slider('glow', 0, 1, 'Halos round lights', 'None', 'Strong'),
         choice('Picture', Object.keys(QUALITY).map((q) => [q, q]), quality, (q) => { for (const [k, v] of Object.entries(QUALITY[q])) game.set(k, v); }),
         toggles.map(([name, label]) => onOff(name, label))),
       h('section', {}, h('h2', {}, 'Sound'), slider('volume', 0, 1, 'Everything'), slider('engines', 0, 1, 'Machines'), slider('ambience', 0, 1, 'Surroundings'), slider('music', 0, 1, 'Music'),

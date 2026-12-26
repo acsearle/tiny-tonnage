@@ -49,7 +49,7 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
     m = b.buf()
     # ring body (hollow box ring)
     m.lathe([(Rr - tr, -wr / 2), (Rr, -wr / 2), (Rr, wr / 2), (Rr - tr, wr / 2), (Rr - tr, -wr / 2)], axis='Y',
-            segs=segs, caps=False)
+            segs=segs, caps=False, mat=["body", "worn", "body", "worn"])     # ore slides over the rim and through the ring
     # conical disc on the outer side carries the ring
     m.lathe([(rh, wr * 0.15), (Rr - tr * 0.5, wr * 0.5), (Rr - tr * 0.5, wr * 0.5 - 0.08), (rh, wr * 0.15 - 0.12)],
             axis='Y', segs=segs, mat="trim")
@@ -72,16 +72,24 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
     g.box((0.26 * d, gl * 0.75, 0.15 * d), at=(-0.13 * d, -sh - gl * 0.55, 0.0))
     g.cyl(0.045 * d, 0.2 * d, axis='X', at=(-0.33 * d, -sh - gl * 0.55, 0.0), mat="metal", segs=8)
     b.commit("gearbox", g)
-    # bucket: open scoop, mouth (cutting lip) at +t, deep at the mouth and tapering to a shallow tail
+    # bucket: open scoop, mouth (cutting lip) at +t, deep at the mouth and tapering to a shallow tail.  All of it goes through
+    # the face, so none of it keeps its paint
     bk = MeshBuf()
     bk.extrude([(-0.5 * s, 0.0), (0.42 * s, 0.0), (0.5 * s, bh), (0.1 * s, bh * 0.92), (-0.3 * s, bh * 0.55),
-                (-0.5 * s, bh * 0.25)], wb, plane='XZ', mat="body")
-    # dark mouth: the open face of the scoop, seen from ahead and from outside
-    bk.raw([(0.43 * s, -wb * 0.43, bh * 0.06), (0.43 * s, wb * 0.43, bh * 0.06), (0.51 * s, wb * 0.43, bh * 0.93),
-            (0.51 * s, -wb * 0.43, bh * 0.93)], [(0, 1, 2, 3)], at=(0.012, 0, 0), mat="dark")
-    bk.box((0.1 * s, wb * 1.04, 0.07 * bh), at=(0.49 * s, 0, bh * 1.0), mat="metal")
+                (-0.5 * s, bh * 0.25)], wb, plane='XZ', mat="worn")
+    # the hollow: the front face (between corners 1, 2 and 7, 8 of the extrusion) becomes a rim with a cavity behind it
+    bk.faces = [f for f in bk.faces if set(f[0]) != {1, 2, 7, 8}]
+    cav = [(x * s, y * wb, z * bh) for x, z0, z1 in ((0.425, 0.06, 0.93), (-0.25, 0.06, 0.5))
+           for x, y, z in ((x, -0.43, z0), (x, 0.43, z0), (x + 0.08 * (z1 - z0), 0.43, z1), (x + 0.08 * (z1 - z0), -0.43, z1))]
+    n = len(bk.verts)
+    bk.raw(cav, [], mat="worn")
+    outer, mouth, back = (1, 7, 8, 2), range(n, n + 4), range(n + 4, n + 8)
+    for a, c in ((outer, mouth), (mouth, back)):
+        bk.faces += [((a[i], a[(i + 1) % 4], c[(i + 1) % 4], c[i]), "worn", False) for i in range(4)]
+    bk.faces.append((tuple(back), "worn", False))
+    bk.box((0.1 * s, wb * 1.04, 0.07 * bh), at=(0.49 * s, 0, bh * 1.0), mat="worn")
     for k in (-1, 0, 1):
-        bk.box((0.16 * s, 0.11 * wb, 0.08 * bh), at=(0.58 * s, k * 0.4 * wb, bh * 1.0), mat="metal",
+        bk.box((0.16 * s, 0.11 * wb, 0.08 * bh), at=(0.58 * s, k * 0.4 * wb, bh * 1.0), mat="worn",
                taper=(0.4, 0.8))
     for i in range(buckets):
         ph = 2 * pi * i / buckets
