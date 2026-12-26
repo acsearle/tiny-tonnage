@@ -5,7 +5,7 @@ import { wordmark } from './icons.js';
 import { PRESETS } from './presets.js';
 import { EXAMPLES } from './dioramas.js';
 
-const QUALITY = { Light: { scale: 0.7, samples: 2, shadows: 2048, ao: false }, Good: { scale: 1, samples: 2, shadows: 2048, ao: true }, Best: { scale: 1, samples: 4, shadows: 4096, ao: true } };
+const QUALITY = { Fast: { scale: 0.7, samples: 2, shadows: 2048, ao: false }, Balanced: { scale: 1, samples: 2, shadows: 2048, ao: true }, Fancy: { scale: 1, samples: 4, shadows: 4096, ao: true } };
 
 const KEYS = [
   ['Look around', [['Drag', 'move the view'], ['Wheel or pinch', 'zoom'], ['Right-drag', 'turn and tilt'], ['Q  E', 'turn by an eighth'], ['W A S D', 'move'], ['+  −', 'zoom'], ['Home', 'straighten the view'], ['Space + drag', 'move while a tool is in the hand']]],
@@ -113,7 +113,7 @@ export class Menu {
     const toggles = [['clouds', 'Clouds'], ['grass', 'Long grass']].filter(([name]) => name in settings);
     return [h('div.columns', {},
       h('section', {}, h('h2', {}, 'View'),
-        slider('fov', 1, 40, 'Perspective', 'Isometric', 'Drone'), slider('outline', 0, 1, 'Outlines', 'None', 'Strong'), slider('tilt', 0, 1, 'Miniature blur', 'None', 'Strong'), slider('glow', 0, 1, 'Halos round lights', 'None', 'Strong'),
+        slider('fov', 1, 40, 'Perspective', 'Isometric', 'Drone'), slider('outline', 0, 1, 'Outlines', 'None', 'Strong'), slider('tilt', 0, 1, 'Miniature blur', 'None', 'Strong'), slider('glow', 0, 1, 'Bloom', 'None', 'Strong'),
         choice('Picture', Object.keys(QUALITY).map((q) => [q, q]), quality, (q) => { for (const [k, v] of Object.entries(QUALITY[q])) game.set(k, v); }),
         toggles.map(([name, label]) => onOff(name, label))),
       h('section', {}, h('h2', {}, 'Sound'), slider('volume', 0, 1, 'Everything'), slider('engines', 0, 1, 'Machines'), slider('ambience', 0, 1, 'Surroundings'), slider('music', 0, 1, 'Music'),

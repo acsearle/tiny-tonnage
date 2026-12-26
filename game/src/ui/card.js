@@ -52,8 +52,8 @@ export class Card {
     const actor = this.game.selected;
     if (!actor || this.element.hidden) return;
     const { view } = this.game;
-    if (++this.age % 15 === 0) this.rise = heightNow(actor);
-    this.top += (this.rise - this.top) * 0.06;          // booms go up and down
+    if (++this.age % 15 === 0) this.rise = Math.max(this.rise, heightNow(actor));      // a boom that comes down does not take the card along
+    this.top += (this.rise - this.top) * 0.06;
     p.set(actor.x, actor.y + actor.hover + this.top, actor.z).project(view.camera);
     const x = (p.x + 1) / 2 * view.width - this.width / 2, y = (1 - p.y) / 2 * view.height - this.height - 14, floor = this.ui.bar.element.getBoundingClientRect().top;
     const left = Math.max(12, Math.min(view.width - this.width - 12, x)), hint = this.ui.hints.element.getBoundingClientRect();                       // empty while hidden
@@ -86,12 +86,19 @@ function parkButton(actor, onclick) {
   return e;
 }
 
-/** Of the highest corner of its parts above the ground it stands on. */
-function heightNow({ model: { parts, kit }, y }) {
+/** Of the highest corner of its parts above the ground it stands on.  What goes round for ever, like the blades of a windmill, counts
+ *  as the whole circle that it sweeps, or the card would bob with every blade. */
+function heightNow({ model: { parts, kit, joints }, y }) {
+  const wheels = new Set(Object.values(joints).filter((j) => j.turns && j.type !== 'yaw' && j.min === -Infinity).map((j) => j.node));
   let top = 0;
-  for (const { node: { matrixWorld: { elements: m } }, geometry } of parts) {
-    const { min, max } = kit.geometry(geometry).boundingBox;
-    top = Math.max(top, m[13] + Math.max(m[1] * min.x, m[1] * max.x) + Math.max(m[5] * min.y, m[5] * max.y) + Math.max(m[9] * min.z, m[9] * max.z) - y);
+  for (const { node, geometry } of parts) {
+    const { matrixWorld: { elements: m } } = node, { min, max } = kit.geometry(geometry).boundingBox;
+    let hub = node;
+    while (hub && !wheels.has(hub)) hub = hub.parent;
+    const reach = hub ? Math.max(-min.x, max.x, -min.y, max.y, -min.z, max.z) + p.setFromMatrixPosition(node.matrixWorld).distanceTo(q.setFromMatrixPosition(hub.matrixWorld)) : 0;
+    top = Math.max(top, hub ? q.y + reach - y
+      : m[13] + Math.max(m[1] * min.x, m[1] * max.x) + Math.max(m[5] * min.y, m[5] * max.y) + Math.max(m[9] * min.z, m[9] * max.z) - y);
   }
   return top;
 }
+const q = new THREE.Vector3();
