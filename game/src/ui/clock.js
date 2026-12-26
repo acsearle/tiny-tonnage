@@ -1,5 +1,5 @@
 // Top right: pause, time-lapse, hour of the day, photo, watching, menu.  Watching hides everything and lets the camera wander.
-import { clamp, pick } from '../util.js';
+import { clamp, pick, wrap } from '../util.js';
 import { h, icon, svg, button, setPressed, download } from './dom.js';
 
 const SPEEDS = [1, 2, 4, 8], REACH = 15;
@@ -11,6 +11,7 @@ export class Clock {
     const game = this.game = ui.game;
     this.pause = button('pause', 'Pause', () => this.toggle(), { key: 'Space' });
     this.speeds = SPEEDS.map((s) => h('button', { type: 'button', 'aria-label': `Time-lapse ${s} times`, 'data-tip': s === 1 ? 'Real time' : `${s} times as fast`, 'data-key': s === 1 ? ',' : s === 8 ? '.' : null, onclick: () => this.speed(s) }, `${s}×`));
+    this.held = null;                 // the hour under the hand that turns the dial: time stands still meanwhile
     this.dial = this.#dial();
     this.time = h('output.time', {}, '');
     this.cycle = button('cycle', 'Day and night go round', () => this.toggleCycle(), { key: 'N' });
@@ -48,19 +49,23 @@ export class Clock {
 
   // -------------------------------------------------------------- the dial: the sun goes round, up at noon, the moon opposite
   #dial() {
-    const dial = h('div.dial', { role: 'slider', tabindex: 0, 'aria-label': 'Hour of the day', 'aria-valuemin': 0, 'aria-valuemax': 24, 'data-tip': 'Drag the sun', 'data-key': '' });
+    const dial = h('div.dial', { role: 'slider', tabindex: 0, 'aria-label': 'Hour of the day', 'aria-valuemin': 0, 'aria-valuemax': 24, 'data-tip': 'Drag to turn the day', 'data-key': '' });
     dial.append(svg(`<defs><clipPath id="sky"><circle cx="24" cy="24" r="21"/></clipPath></defs>
       <circle class="sky" cx="24" cy="24" r="21"/>
       <g class="stars" fill="#fff"><circle cx="15" cy="13" r=".8"/><circle cx="31" cy="10" r="1"/><circle cx="35" cy="19" r=".7"/><circle cx="22" cy="8" r=".6"/><circle cx="11" cy="21" r=".7"/></g>
       <g clip-path="url(#sky)"><g class="turning"><g class="sun"><circle cx="24" cy="${24 - REACH}" r="5.2"/></g><path class="moon" d="M26.5 ${24 + REACH - 4.6}a4.8 4.8 0 1 0 2.3 7.6 4 4 0 0 1-2.3-7.6Z"/></g>
       <path class="hill" d="M0 30c8-4 14-3 22-1s16 1 26-3v24H0Z"/></g><circle class="ring" cx="24" cy="24" r="21"/>`, '0 0 48 48', 'face'));
-    const set = (hour) => { this.game.clock.hour = (hour + 24) % 24; };
-    const turn = (e) => {
-      const r = dial.getBoundingClientRect(), a = Math.atan2(e.clientX - r.left - r.width / 2, -(e.clientY - r.top - r.height / 2));    // 0 at the top, clockwise
-      set(12 + a / Math.PI * 12);
+    const set = (hour) => { this.game.clock.hour = (hour % 24 + 24) % 24; };
+    const grip = (e) => { const r = dial.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return { angle: Math.atan2(x, -y), out: Math.hypot(x, y) }; };
+    let last;
+    dial.onpointerdown = (e) => { if (e.button) return; dial.setPointerCapture(e.pointerId); last = grip(e); this.held = this.game.clock.hour; };
+    dial.onpointermove = (e) => {                                 // it turns with the hand from where it is; near the hub less, or it would spin wildly
+      if (this.held === null) return;
+      const now = grip(e);
+      set(this.held += wrap(now.angle - last.angle) / Math.PI * 12 * Math.min(1, now.out / 8, last.out / 8));
+      last = now;
     };
-    dial.onpointerdown = (e) => { dial.setPointerCapture(e.pointerId); turn(e); };
-    dial.onpointermove = (e) => { if (dial.hasPointerCapture(e.pointerId)) turn(e); };
+    dial.onlostpointercapture = () => { this.held = null; };
     dial.onkeydown = (e) => {
       const step = { ArrowLeft: -0.5, ArrowDown: -0.5, ArrowRight: 0.5, ArrowUp: 0.5, PageUp: 3, PageDown: -3 }[e.key];
       if (step) { e.preventDefault(); set(this.game.clock.hour + step); }
@@ -68,6 +73,7 @@ export class Clock {
     return dial;
   }
   update() {
+    if (this.held !== null) this.game.clock.hour = (this.held % 24 + 24) % 24;
     const { clock } = this.game, minutes = Math.floor(clock.hour * 60), night = Math.round(this.game.sky.night * 50) / 50;
     if (this.paused !== clock.paused) {
       this.paused = clock.paused;

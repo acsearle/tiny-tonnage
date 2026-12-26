@@ -275,6 +275,15 @@ const checks = {
     run(60);
     is(game.actors.get(parked).x !== 40, true, 'the van drives on');
   },
+
+  'the search finds what people mean': async () => {
+    const { find } = await import('/src/ui/search.js'), choices = [...game.ui.bar.choices.values()], names = (q) => find(q, choices).map((c) => c.name);
+    const house = names('house');
+    is(house[0], 'House', 'first for house');
+    for (const c of choices) if (/house/i.test(c.name)) is(house.includes(c.name), true, `house finds ${c.name}`);
+    for (const [typed, wanted] of [['houses', 'Brick warehouses'], ['hosue', 'House'], ['wharehouse', 'Logistics warehouse'], ['digger', 'Mini excavator, 5 t'], ['the big crane', 'Tower crane, 40 m'], ['tree', 'Oak'], ['railway', 'Railway'], ['water', 'Water']]) is(names(typed).includes(wanted), true, `${typed} finds ${wanted}`);
+    is(names('xyzzy').length, 0, 'nonsense');
+  },
 };
 
 /** In the page: what the checks use. */
@@ -296,7 +305,7 @@ const errors = await play(async ({ evaluate }) => {
   await evaluate(installTools);
   for (const [name, check] of Object.entries(checks)) {
     const start = Date.now();
-    const error = await evaluate((source) => { empty(); try { (0, eval)(`(${source})`)(); } catch (e) { return e.stack; } }, check.toString());
+    const error = await evaluate(async (source) => { empty(); try { await (0, eval)(`(${source})`)(); } catch (e) { return e.stack; } }, check.toString());
     console.log(`${error ? 'FAILED' : 'ok    '} ${name} (${((Date.now() - start) / 1000).toFixed(1)} s)${error ? `\n${error}` : ''}`);
     if (error) failed++;
   }

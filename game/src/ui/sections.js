@@ -2,11 +2,11 @@
 // or name wins.  An entry may name its own section with the field `section`.
 export const GROUPS = {
   road: 'Lorries', service: 'Service', earth: 'Earth', mining: 'Mining', crane: 'Cranes', port: 'Port', bulk: 'Bulk', rail: 'Rail', ship: 'Ships',
-  works: 'Works', plant: 'Plant', mine: 'Pit', dock: 'Docks', cargo: 'Cargo', yard: 'Yard', nature: 'Nature',
+  works: 'Buildings', plant: 'Plant', mine: 'Pit', dock: 'Docks', cargo: 'Cargo', yard: 'Yard', nature: 'Nature',
 };
 export const TITLES = {
   road: 'Lorries', service: 'Vans, buses and special vehicles', earth: 'Earthmoving', mining: 'Mining machines', crane: 'Cranes', port: 'Container terminal', bulk: 'Bulk handling',
-  rail: 'Trains', ship: 'Ships and boats', works: 'Factories and offices', plant: 'Energy and process plant', mine: 'Mine and quarry buildings', dock: 'Harbour structures',
+  rail: 'Trains', ship: 'Ships and boats', works: 'Factories, offices and houses', plant: 'Energy and process plant', mine: 'Mine and quarry buildings', dock: 'Harbour structures',
   cargo: 'Cargo and stockpiles', yard: 'People and yard things', nature: 'Trees, plants and rocks',
 };
 
@@ -39,12 +39,3 @@ export function sectionsOf(group, entries) {
   const list = [...found].filter(([, l]) => l.length);
   return entries.length < 14 || list.length < 2 ? [[null, entries]] : list;
 }
-
-// Other words people type into the search
-const WORDS = [['lorry', 'truck'], ['digger', 'excavator shovel backhoe'], ['bulldozer', 'dozer'], ['fork lift forklift', 'fork telehandler'], ['boat vessel', 'ship boat tug barge'], ['train engine locomotive', 'loco wagon railcar'],
-  ['windmill turbine', 'wind'], ['person man woman people human', 'worker supervisor inspector surveyor'], ['house building', 'office hall'], ['car automobile', 'car van pick-up'], ['bush plant', 'tree bush hedge'],
-  ['heap pile', 'stockpile pile'], ['box', 'container crate'], ['street highway motorway', 'road'], ['lamp', 'light'], ['stone', 'rock boulder'], ['truck', 'lorry haul tipper dumper'], ['smokestack', 'chimney stack']];
-export const searchText = (name, group = '') => {
-  const text = `${name} ${group}`.toLowerCase();
-  return `${text} ${WORDS.filter(([, has]) => has.split(' ').some((w) => text.includes(w))).map(([add]) => add).join(' ')}`;
-};

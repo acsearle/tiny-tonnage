@@ -8,7 +8,8 @@ import { LINES } from '../network.js';
 import { store, stored } from '../util.js';
 import { h, icon, svg, setPressed } from './dom.js';
 import { groundPicture, linePicture } from './icons.js';
-import { GROUPS, TITLES, sectionsOf, searchText } from './sections.js';
+import { GROUPS, TITLES, sectionsOf } from './sections.js';
+import { find, searchable } from './search.js';
 
 const LAND = { raise: 'Raise', lower: 'Lower', smooth: 'Smooth', flatten: 'Flatten', terrace: 'Quarry terraces', water: 'Water' };
 const NAMES = { way: 'Roads and rails', line: 'Belts, pipes and fences' };
@@ -59,17 +60,17 @@ export class Bar {
       this.groups.get(choice.group).push(choice);
     };
     for (const [mode, name] of Object.entries(LAND)) {
-      add({ id: `land:${mode}`, group: 'land', name, search: searchText(`${name} land`), picture: () => icon(mode), tool: () => ({ kind: 'land', mode, ...this.brush }) });
+      add({ id: `land:${mode}`, group: 'land', name, search: searchable(name, 'land'), picture: () => icon(mode), tool: () => ({ kind: 'land', mode, ...this.brush }) });
     }
     for (const surface of SURFACES) {
-      add({ id: `ground:${surface}`, group: 'ground', name: capital(surface), search: searchText(`${surface} ground paint`), picture: () => svg(groundPicture(surface), '0 0 64 46', 'art'), tool: () => ({ kind: 'paint', surface, ...this.brush }) });
+      add({ id: `ground:${surface}`, group: 'ground', name: capital(surface), search: searchable(surface, 'ground paint'), picture: () => svg(groundPicture(surface), '0 0 64 46', 'art'), tool: () => ({ kind: 'paint', surface, ...this.brush }) });
     }
     for (const [type, { name, group }] of Object.entries(LINES)) {
-      add({ id: `lines:${type}`, group: 'lines', section: NAMES[group] ?? 'Other lines', name, search: searchText(`${name} line`),
+      add({ id: `lines:${type}`, group: 'lines', section: NAMES[group] ?? 'Other lines', name, search: searchable(name, `lines ${NAMES[group] ?? ''}`),
         picture: () => svg(linePicture(type), '0 0 64 46', 'art'), tool: () => ({ kind: 'line', type }) });
     }
     for (const group of Object.keys(GROUPS)) for (const entry of this.game.catalog.values()) if (entry.group === group) {
-      add({ id: entry.id, group, entry, name: entry.name, search: searchText(entry.name, TITLES[group]), picture: () => this.ui.thumbs.image(entry, this.paintOf(entry)), tool: () => ({ kind: 'place', entry }) });
+      add({ id: entry.id, group, entry, name: entry.name, search: searchable(entry.name, `${GROUPS[group]} ${group}`), picture: () => this.ui.thumbs.image(entry, this.paintOf(entry)), tool: () => ({ kind: 'place', entry }) });
     }
   }
   paintOf(entry) { return this.game.tools.paintChoice[entry.id] ?? entry.paints?.[0]; }
@@ -259,24 +260,12 @@ export class Bar {
     this.close();
     const results = h('div.scroll'), input = h('input', { type: 'text', placeholder: 'Search machines, buildings, tools…', 'aria-label': 'Search', autocomplete: 'off', spellcheck: 'false' });
     const show = () => {
-      const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
       let title = null, found;
-      if (!words.length) {
+      if (!input.value.trim()) {
         found = this.recent.map((id) => this.choices.get(id)).filter(Boolean);
         title = found.length ? 'Used lately' : 'How about';
         if (!found.length) found = this.order.map((g) => this.face(g));
-      } else {
-        const rank = (c) => {
-          let total = 0;
-          for (const w of words) {
-            const at = ` ${c.name.toLowerCase()}`.indexOf(` ${w}`), any = c.search.indexOf(w);
-            if (any < 0) return -1;
-            total += at === 0 ? 4 : at > 0 ? 3 : (any === 0 || /\W/.test(c.search[any - 1])) ? 2 : 1;
-          }
-          return total + (c.entry?.speed ? 1.5 : 0);              // machines before the buildings named after them
-        };
-        found = [...this.choices.values()].map((c) => [rank(c), c]).filter(([r]) => r > 0).sort((a, b) => b[0] - a[0]).slice(0, 48).map(([, c]) => c);
-      }
+      } else found = find(input.value, [...this.choices.values()]);
       this.ui.thumbs.want(found.filter((c) => c.entry).map((c) => [c.entry, this.paintOf(c.entry)]));
       results.replaceChildren(...(title ? [h('h3', {}, title)] : []), found.length ? h('div.tiles', {}, found.map((c) => this.#tile(c, false))) : h('p.none', {}, 'Nothing by that name. Try “crane”, “tree” or “rail”.'));
       results.scrollTop = 0;
