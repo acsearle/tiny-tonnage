@@ -34,8 +34,9 @@ def _couplers(b, inst, front, rear):
     S = sockets(inst.instance_collection)
     xf = (inst.matrix_basis @ S[front]).translation
     xr = (inst.matrix_basis @ S[rear]).translation
-    b.add(cp, at=(xf.x + so, 0, xf.z), name="coupler_front")
-    b.add(cp, at=(xr.x - so, 0, xr.z), rot=(0, 0, 180), name="coupler_rear")
+    b.rig(b.add(cp, at=(xf.x + so, 0, xf.z), name="coupler_front"), name="coupler_front", shank=so)
+    b.rig(b.add(cp, at=(xr.x - so, 0, xr.z), rot=(0, 0, 180), name="coupler_rear"), name="coupler_rear", shank=so)
+    b.solver("rail", pivots=["pivot_front", "pivot_rear"], couplers=["coupler_front", "coupler_rear"])
     b.socket("coupler_front", at=(xf.x + so, 0, xf.z))
     b.socket("coupler_rear", at=(xr.x - so, 0, xr.z), rot=(0, 0, 180))
 
@@ -49,9 +50,9 @@ def _body_wagon(b, body, bogie_sockets=("bogie_f", "bogie_r"), coupler_sockets=(
     bi = b.add(body, at=(0, 0, DZ), name="body")
     m = b.buf()
     packed = False
-    for s in bogie_sockets:
+    for s, pivot in zip(bogie_sockets, ("pivot_front", "pivot_rear")):
         p = sock(body, s)
-        b.add(bog, at=(p.x, 0, 0), name=s)
+        b.rig(b.add(bog, at=(p.x, 0, 0), name=s), name=pivot)
         zb = DZ + p.z
         if zb - pz > 0.005:
             # centre plate + bolster packer filling the gap between pivot and sill
@@ -68,8 +69,8 @@ def _under_wagon(b, uf):
     """P.Underframe.Wagon on two freight bogies with couplers.  Returns the underframe instance."""
     bog = bogie_rail()
     f = b.add(uf, name="underframe")
-    for s in ("bogie_front", "bogie_rear"):
-        b.attach(bog, to=f, socket=s, child_socket="pivot", name=s)
+    for s, pivot in (("bogie_front", "pivot_front"), ("bogie_rear", "pivot_rear")):
+        b.rig(b.attach(bog, to=f, socket=s, child_socket="pivot", name=s), name=pivot)
     _couplers(b, f, "coupler_front", "coupler_rear")
     return f
 
@@ -88,8 +89,8 @@ def _loco(b, length, bog, deck_z, width=3.1, plough=True, tank=True):
         kw["pivot_z"] = pz
     fr = frame_loco(**kw)
     f = b.add(fr, name="frame")
-    for s in ("bogie_front", "bogie_rear"):
-        b.attach(bog, to=f, socket=s, child_socket="pivot", name=s)
+    for s, pivot in (("bogie_front", "pivot_front"), ("bogie_rear", "pivot_rear")):
+        b.rig(b.attach(bog, to=f, socket=s, child_socket="pivot", name=s), name=pivot)
     _couplers(b, f, "coupler_front", "coupler_rear")
     return fr, f
 

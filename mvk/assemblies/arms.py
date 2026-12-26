@@ -63,6 +63,24 @@ def _ram(m, p0, p1, r, barrel, y=0.0):
         m.cyl(r * 1.25, r * 1.7, axis='Y', at=_xz(p, y), segs=8, mat="metal")
 
 
+def _cylinder(b, name, p0, p1, r, lengths, on0, on1, ys=(0.0,)):
+    """Hydraulic cylinder as two rigid objects that slide in each other: `<name>_barrel` pinned to object
+    `on0` at p0 and `<name>_rod` pinned to `on1` at p1, each aimed at the other's pin.  `lengths` samples
+    the pin-to-pin distance over the working range; ys = lateral positions (a pair moves as one)."""
+    lo, hi = min(lengths), max(lengths)
+    barrel = 0.90 * lo
+    rod = min(hi - barrel + 0.08 * lo, 0.97 * lo)
+    mb, mr = b.buf(), b.buf()
+    for y in ys:
+        mb.tube((0, y, 0), (barrel, y, 0), r, mat="body")
+        mb.tube((barrel - 0.08, y, 0), (barrel, y, 0), r * 1.2, mat="metal")
+        mr.tube((0, y, 0), (rod, y, 0), r * 0.55, mat="metal")
+        for m in (mb, mr):
+            m.cyl(r * 1.25, r * 1.7, axis='Y', at=(0, y, 0), segs=8, mat="metal")
+    b.aimed(name + "_barrel", mb, _xz(p0), _xz(p1), name + "_rod", parent=on0)
+    b.aimed(name + "_rod", mr, _xz(p1), _xz(p0), name + "_barrel", parent=on1)
+
+
 def _barrel(lengths):
     """Constant barrel length for a ram whose pin distance ranges over `lengths`."""
     return 0.90 * min(lengths)
@@ -123,26 +141,41 @@ def arm_backhoe(b, boom=5.7, stick=2.9, bucket_w=1.2, boom_angle=35.0, stick_ang
         P["tip"] = _add(P["pin"], _rot(_s2(bk, "tip"), K))
         return P
     P = solve(A, As, Ak)
-    bar_boom = _barrel([_len(_sub(solve(a, As, Ak)["boom_lug"], base)) for a in _frange(-18, 65, 10)])
-    bar_stick = _barrel([_len(_sub(q["lever"], q["stick_cyl"])) for q in (solve(A, a, Ak) for a in _frange(-150, -30, 10))])
-    bar_bk = _barrel([_len(_sub(q["knee"], q["bk_cyl"])) for q in (solve(A, As, a) for a in _frange(-170, 20, 12))])
+    len_boom = [_len(_sub(solve(a, As, Ak)["boom_lug"], base)) for a in _frange(-18, 65, 10)]
+    len_stick = [_len(_sub(q["lever"], q["stick_cyl"])) for q in (solve(A, a, Ak) for a in _frange(-150, -30, 10))]
+    len_bk = [_len(_sub(q["knee"], q["bk_cyl"])) for q in (solve(A, As, a) for a in _frange(-170, 20, 12))]
 
-    b.add(bm, rot=(0, -A, 0), name="boom")
-    b.add(st, at=_xz(P["piv"]), rot=(0, -(A + As), 0), name="stick")
-    b.add(bk, at=_xz(P["pin"]), rot=(0, -(A + As + Ak), 0), name="bucket")
-    m = b.buf()
+    # the moving members form a chain; each one's origin is its hinge pin
+    ob_boom = b.joint("boom", "pitch", rot=(0, -A, 0), min=-18, max=65, rate=35)
+    ob_stick = b.joint("stick", "pitch", at=_xz(_s2(bm, "tip")), rot=(0, -As, 0), parent=ob_boom,
+                       min=-150, max=-30, rate=50)
+    ob_bucket = b.joint("bucket", "pitch", at=_xz(_s2(st, "tip")), rot=(0, -Ak, 0), parent=ob_stick,
+                        min=-170, max=20, rate=90)
+    b.add(bm, name="boom", parent=ob_boom)
+    b.add(st, name="stick", parent=ob_stick)
+    b.add(bk, name="bucket", parent=ob_bucket)
+    b.rig(b.empty("teeth", at=_xz(_s2(bk, "tip")), parent=ob_bucket), name="teeth")
+
+    # everything below follows from the pose
     yb = 0.45 * sb
+    m = b.buf()
     for sy in (-1, 1):
-        _ram(m, base, P["boom_lug"], 0.10 * sb, bar_boom, y=sy * yb)
         _base_lug(m, base, sy * yb, 0.10 * sb)
-    _ram(m, P["stick_cyl"], P["lever"], 0.11 * sb, bar_stick)
-    _ram(m, P["bk_cyl"], P["knee"], 0.09 * ss, bar_bk)
+    b.commit("ram_lugs", m)
+    m = b.buf()
     yi, yh = 0.255 * ss, 0.32 * ss          # idler links hug the stick, H-links run outside the bucket ears
-    for sy in (-1, 1):
-        m.beam(_xz(P["idler"], sy * yi), _xz(P["knee"], sy * yi), 0.12 * ss, 0.045 * ss, up=(0, 1, 0))
-        m.beam(_xz(P["knee"], sy * yh), _xz(P["hl"], sy * yh), 0.13 * ss, 0.05 * ss, up=(0, 1, 0))
-    m.cyl(0.06 * ss, 2 * yh + 0.08 * ss, axis='Y', at=_xz(P["knee"]), segs=8, mat="metal")
-    b.commit("rams", m)
+    m.cyl(0.06 * ss, 2 * yh + 0.08 * ss, axis='Y', segs=8, mat="metal")
+    knee = b.commit("knee", m, at=_xz(_rot(_sub(P["knee"], P["piv"]), -(A + As))), parent=ob_stick)
+    b.rig(knee, name="knee", circles=[["idler", li], ["h_link", lh]], side=1)
+    for name, pin, L, y, w, t, on in (("idler", "idler", li, yi, 0.12, 0.045, ob_stick),
+                                      ("h_link", "hl", lh, yh, 0.13, 0.05, ob_bucket)):
+        m = b.buf()
+        for sy in (-1, 1):
+            m.beam((0, sy * y, 0), (L, sy * y, 0), w * ss, t * ss, up=(0, 1, 0))
+        b.aimed(name, m, _xz(P[pin]), _xz(P["knee"]), "knee", parent=on)
+    _cylinder(b, "ram_boom", base, P["boom_lug"], 0.10 * sb, len_boom, None, ob_boom, ys=(-yb, yb))
+    _cylinder(b, "ram_stick", P["stick_cyl"], P["lever"], 0.11 * sb, len_stick, ob_boom, ob_stick)
+    _cylinder(b, "ram_bucket", P["bk_cyl"], P["knee"], 0.09 * ss, len_bk, ob_stick, knee)
     b.socket("ram_boom_base", at=_xz(base))
     b.socket("ram_boom_base_l", at=_xz(base, yb))
     b.socket("ram_boom_base_r", at=_xz(base, -yb))

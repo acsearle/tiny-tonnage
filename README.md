@@ -40,10 +40,35 @@ stored in the URL: paste the URL to point at something.
   Colours come from `core.MATS` through the .glb; roughness / metalness are set here.
 * `viewer/src/model.js`  loads the .glb and flattens its ~13k instances into one BatchedMesh per material.
 * `viewer/src/main.js`   camera, input, selection.
+* `viewer/src/rig.js`    solvers and followers for moving machines (see "Animation"); no rendering in it.
+* `viewer/src/motion.js` the proving ground in front of the parts (key 6): an excavator, a quay crane and a
+  train on a loop, each following the pointer while selected.
+* `viewer/test.mjs`      `npm test`: checks the solvers against the poses Blender exported.
 
 "1 px" is a CSS pixel, so high-DPI screens draw it more finely; P switches to one rendered pixel per 0.1 m.
 Ground is left out under scenarios that go below grade (mine pit, harbours).  The Blender showcase does not do
 this yet: its flat ground hides those parts in `showcase_scenarios*.png`.
+
+## Animation
+
+Machines are trees of rigid parts; there is no skinning and there are no baked clips.  The kit writes a small
+JSON record on the objects that matter, the glTF carries it as the node extra `mvk`, and the runtime turns a
+target into joint values.  Written with `Builder.joint / rig / aimed / solver` in `mvk/core.py`:
+
+| Record | Meaning |
+|---|---|
+| `joint` + `min`, `max`, `rate` | pivot: `pitch` (+ up) or `yaw` (+ left) in degrees; `forward`, `left` or `up` in metres; rate per second |
+| `aim`, `stretch` | keeps its +X on the origin of the named object: ram barrels and rods, links; ropes also stretch |
+| `circles`, `side` | four-bar knee: at the given distances from two named objects |
+| `mount` | rides on the named object inside another item, e.g. the container on the spreader |
+| `solver` | how the machine is driven: `elbow` (slew + boom + stick + bucket), `cartesian` (travel + trolley + hoist), `rail` (bogie pivots and couplers) |
+
+Names are unique within one machine.  Kit axes apply inside records (x forward, y left, z up).
+
+Rigged so far: both backhoe excavators, `V.Crane.STS` (not its boom hinge) and all rail vehicles.  The other
+machines still have rams and ropes baked into one posed mesh; `arms._cylinder` and `Builder.aimed` are the
+replacements.  Children of a moving part must be parented to its joint, never to an instance made by `add()`:
+the Blender glTF exporter misplaces those.
 
 ## What is in the kit
 

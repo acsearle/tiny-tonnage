@@ -214,17 +214,22 @@ def trolley_spreader(b, drop=10.0, length=40, machinery=True, cab_mount=True, fl
     tr_c = trolley_crane(width=6.0, length=5.0, machinery=machinery, cab_mount=cab_mount, cab_drop=cab_drop)
     b.add(tr_c, name="trolley")
     sp_c = spreader_container(length=length, flippers=flippers)
-    b.add(sp_c, at=(0, 0, -drop), rot=(0, 0, 90), name="spreader")
+    sp = b.joint("spreader", "up", at=(0, 0, -drop), max=-3.0, rate=2.5)
+    b.add(sp_c, rot=(0, 0, 90), name="spreader", parent=sp)
     top = sock(sp_c, "head").z
     up_ = sock(tr_c, "rope_fl")
-    m = b.buf()
+    rope = b.buf()                          # one unit-length rope, stretched between its two ends
+    rope.beam((0, 0, 0), (1, 0, 0), 0.09, 0.09, mat="dark")
+    n = 0
     for sx in (-1, 1):
         for sy in (-1, 1):
             ux, uy, uz = sx * abs(up_.x), sy * abs(up_.y), up_.z + 0.3
             lx, ly, lz = sx * SPREADER_ROPE_Y, sy * SPREADER_ROPE_X, -drop + top - 0.36
             for dx in (-0.3, 0.3):
-                m.beam((ux + dx * 1.2, uy, uz), (lx + dx, ly, lz), 0.09, 0.09, mat="dark", up=(0, 1, 0))
-    b.commit("ropes", m)
+                end = f"rope_end_{n}"
+                rope = b.aimed(f"rope_{n}", rope, (ux + dx * 1.2, uy, uz), (lx + dx, ly, lz), end, stretch=True)
+                b.rig(b.empty(end, at=(lx + dx, ly, top - 0.36), parent=sp), name=end)
+                n += 1
     b.socket("spreader_bottom", at=(0, 0, -drop), rot=(0, 0, 90))
     b.socket("spreader_top", at=(0, 0, -drop + top), rot=(0, 0, 90))
     b.socket("ropes", at=(0, 0, 0.22))

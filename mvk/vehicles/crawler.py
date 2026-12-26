@@ -35,7 +35,7 @@ def _slewing(b, uc, upper, slew, lift=0.0):
     """Place undercarriage + upper; returns (turret empty, slew height, boom pivot in turret space)."""
     b.add(uc, name="undercarriage")
     zs = sock(uc, "slew").z + lift
-    turret = b.empty("turret", at=(0, 0, zs), rot=(0, 0, slew))
+    turret = b.joint("turret", "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=50)
     b.add(upper, parent=turret, name="upper")
     b.socket("slew", at=(0, 0, zs))
     b.socket("boom_pivot", at=sock(upper, "boom_pivot"), parent=turret)
@@ -74,6 +74,7 @@ def excavator_tracked(b, boom=6.5, stick=3.2, bucket_w=1.5, boom_angle=22.0, sti
     turret, zs, bp = _slewing(b, uc, up, slew)
     b.add(arm, at=bp, parent=turret, name="front")
     _arm_sockets(b, turret, arm, bp, 1.0, dict(tip="tip", bucket_pin="bucket_pin"))
+    b.solver("elbow", yaw="turret", links=["boom", "stick", "bucket"], tip="teeth")
 
 
 # ==============================================================================================
@@ -89,6 +90,7 @@ def _mining(b, front, a1, a2, a3, slew):
         s = 1.7
         arm = arm_backhoe(bucket_w=2.5, boom_angle=a1, stick_angle=a2, bucket_angle=a3)
         gap = 0.66
+        b.solver("elbow", yaw="turret", links=["boom", "stick", "bucket"], tip="teeth")
     rb = sock(arm, "ram_boom_base_l") * s
     # the boarding stairs can only hang down while the upper is in line with the crawlers
     up = upper_mining(ram_dx=_r(rb.x), ram_dz=_r(rb.z), ram_y=_r(rb.y), boom_gap=gap,

@@ -17,13 +17,39 @@ function mirrored(geometry) {
   return g;
 }
 
-export async function loadModel(url, onProgress) {
+/** `addMotion(find)` may add a band of machines that move: { group, items: [{ name, node, ... }] }. */
+const scratch = new THREE.Matrix4(), scratchBox = new THREE.Box3();
+function write({ batch, id, matrix, flip }) {
+  scratch.copy(matrix);
+  if (flip) scratch.multiply(MIRROR);
+  batch.setMatrixAt(id, scratch);
+}
+
+/** Copy a live item's node matrices to its batch instances, after its nodes have moved. */
+export function refresh(item) {
+  item.box.makeEmpty();
+  for (const inst of item.live) {
+    write(inst);
+    if (!inst.geometry.boundingBox) inst.geometry.computeBoundingBox();
+    item.box.union(scratchBox.copy(inst.geometry.boundingBox).applyMatrix4(inst.matrix));
+  }
+}
+
+export async function loadModel(url, onProgress, addMotion) {
   const { scene } = await new GLTFLoader().loadAsync(url, onProgress);
   scene.updateMatrixWorld(true);
 
   const items = [];
   const perMaterial = new Map();      // material -> [{ geometry, matrix, flip }]
   let triangles = 0;
+  const collect = (mesh) => {
+    const { geometry, material, matrixWorld } = mesh;
+    if (!perMaterial.has(material)) perMaterial.set(material, []);
+    const inst = { mesh, geometry, matrix: matrixWorld, flip: matrixWorld.determinant() < 0 };
+    perMaterial.get(material).push(inst);
+    triangles += geometry.index.count / 3;
+    return inst;
+  };
   const v = new THREE.Vector3();
 
   for (const band of scene.children) {
@@ -32,12 +58,10 @@ export async function loadModel(url, onProgress) {
       const box = new THREE.Box3();
       node.traverse((mesh) => {
         if (!mesh.isMesh) return;
-        const { geometry, material, matrixWorld } = mesh;
+        const { geometry, matrixWorld } = mesh;
         const position = geometry.attributes.position;      // exact: boxes of rotated boxes are too big
         for (let i = 0; i < position.count; i++) box.expandByPoint(v.fromBufferAttribute(position, i).applyMatrix4(matrixWorld));
-        if (!perMaterial.has(material)) perMaterial.set(material, []);
-        perMaterial.get(material).push({ geometry, matrix: matrixWorld, flip: matrixWorld.determinant() < 0 });
-        triangles += geometry.index.count / 3;
+        collect(mesh);
       });
       return { name: node.userData.name.replace('show:', ''), band: bandName, box };
     });
@@ -49,6 +73,28 @@ export async function loadModel(url, onProgress) {
     });
     bandItems.sort((a, b) => a.row - b.row || a.box.min.z - b.box.min.z);
     items.push(...bandItems);
+  }
+
+  if (addMotion) {
+    // any kit item in the file can be copied: by exact name first, else by the start of its name
+    const find = (name) => {
+      let best = null;
+      scene.traverse((node) => {
+        const own = node.userData.name ?? '';
+        if (own === 'show:' + name) best = node;
+        else if (!best && own.startsWith('show:' + name)) best = node;
+      });
+      if (!best) throw new Error(`no ${name} in ${url}: re-run build.py and export_gltf.py`);
+      return best;
+    };
+    const motion = addMotion(find);
+    motion.group.updateMatrixWorld(true);
+    motion.group.traverse((mesh) => { if (mesh.isMesh) mesh.userData.instance = collect(mesh); });
+    for (const item of motion.items) {
+      const live = [];
+      item.node.traverse((mesh) => { if (mesh.isMesh) live.push(mesh.userData.instance); });
+      items.push({ ...item, band: 'Motion', box: new THREE.Box3(), live });
+    }
   }
 
   const group = new THREE.Group();
@@ -69,14 +115,14 @@ export async function loadModel(url, onProgress) {
     batch.name = material.name;
     batch.sortObjects = false;
     batch.castShadow = batch.receiveShadow = true;
-    const m = new THREE.Matrix4();
-    for (const { variant, matrix, flip } of instances) {
-      variant.id ??= batch.addGeometry(variant.geometry);
-      m.copy(matrix);
-      if (flip) m.multiply(MIRROR);
-      batch.setMatrixAt(batch.addInstance(variant.id), m);
+    for (const inst of instances) {
+      inst.variant.id ??= batch.addGeometry(inst.variant.geometry);
+      inst.batch = batch;
+      inst.id = batch.addInstance(inst.variant.id);
+      write(inst);
     }
     group.add(batch);
   }
+  for (const item of items) if (item.live) refresh(item);
   return { group, items, materials: [...perMaterial.keys()], triangles };
 }

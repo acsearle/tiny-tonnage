@@ -47,6 +47,7 @@ def main():
         filepath=OUT, export_format='GLB', export_yup=True,
         use_visible=True,      # skips the excluded MVK.Library, whose items arrive through the instances
         export_apply=False, export_animations=False, export_skins=False, export_morph=False,
+        export_extras=True,   # rig records (Builder.rig)
         export_texcoords=False, export_cameras=False, export_lights=False)
     print(f"MVK: exported {OUT} ({os.path.getsize(OUT) / 1e6:.1f} MB) in {time.time() - t0:.1f}s")
 

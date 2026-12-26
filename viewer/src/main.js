@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { loadModel } from './model.js';
+import { loadModel, refresh } from './model.js';
+import { createMotion } from './motion.js';
 import * as LOOK from './look.js';
 
 const $ = (id) => document.getElementById(id);
-const BANDS = ['Parts', 'Assemblies', 'Vehicles', 'Scenery', 'Scenarios'];
+const BANDS = ['Parts', 'Assemblies', 'Vehicles', 'Scenery', 'Scenarios', 'Motion'];
 
 // ---------------------------------------------------------------- renderer, light
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -92,7 +93,9 @@ scene.add(outline);
 function select(i, move = false) {
   selected = i;
   const item = items[i];
-  outline.visible = !!item;
+  outline.visible = !!item && !item.live;
+  marker.visible = !!item?.live;
+  if (item?.live) lastTime = performance.now();
   $('items').value = i;
   if (item) {
     const { min, max } = item.box, pad = 0.3, y = 0.03;
@@ -100,7 +103,7 @@ function select(i, move = false) {
       new THREE.Vector3(min.x - pad, y, min.z - pad), new THREE.Vector3(max.x + pad, y, min.z - pad),
       new THREE.Vector3(max.x + pad, y, max.z + pad), new THREE.Vector3(min.x - pad, y, max.z + pad)]);
     const s = item.box.getSize(new THREE.Vector3());
-    $('status').textContent = `${item.name}\n${s.x.toFixed(1)} × ${s.z.toFixed(1)} × ${s.y.toFixed(1)} m (L × W × H)`;
+    if (!item.live) $('status').textContent = `${item.name}\n${s.x.toFixed(1)} × ${s.z.toFixed(1)} × ${s.y.toFixed(1)} m (L × W × H)`;
     if (move) centreOn(item.box);
   } else {
     $('status').textContent = 'Nothing selected';
@@ -115,16 +118,73 @@ function pick(cx, cy) {
   let best = -1, bestDistance = Infinity;
   items.forEach((item, i) => {
     if (!ray.ray.intersectBox(item.box, hit)) return;
+    if (item.live && !hitsPart(ray.ray, item)) return;       // these cover a lot of empty ground
     const d = hit.distanceTo(ray.ray.origin);
     if (d < bestDistance) { bestDistance = d; best = i; }
   });
   select(best);
 }
 
+const inverse = new THREE.Matrix4(), localRay = new THREE.Ray();
+function hitsPart(ray, item) {
+  return item.live.some(({ geometry, matrix }) =>
+    localRay.copy(ray).applyMatrix4(inverse.copy(matrix).invert()).intersectsBox(geometry.boundingBox));
+}
+
+// ---------------------------------------------------------------- live machines: the selected one follows the pointer
+const marker = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd2491f, depthTest: false }));
+marker.visible = false;
+marker.frustumCulled = false;
+marker.renderOrder = 1;
+scene.add(marker);
+const pointer = { x: 0, y: 0, seen: false };
+const target = new THREE.Vector3();
+
+/** Point under the cursor at the given height above ground. */
+function underPointer(height, out) {
+  updateAxes();
+  const dx = (pointer.x - innerWidth / 2) * view.mpp, dy = (innerHeight / 2 - pointer.y) * view.mpp;
+  out.set(view.x, 0, view.z).addScaledVector(right, dx).addScaledVector(forward, dy / Math.sin(ELEVATION));
+  return out.addScaledVector(toCamera, height / toCamera.y);
+}
+
+/** Advance all live items.  Returns whether any is still moving. */
+function stepMotion(dt) {
+  let moving = false;
+  const item = items[selected];
+  if (item?.live && pointer.seen) {
+    const lift = held('KeyX') - held('KeyZ');
+    if (lift) item.height = THREE.MathUtils.clamp(item.height + lift * 8 * dt, item.minHeight, item.maxHeight);
+    item.aim(underPointer(item.height, target), { action: keys.has('Space') });
+    item.resting = false;
+    const r = 0.8, { x, y, z } = target;            // a cross at the target, and a plumb line to the ground
+    marker.geometry.setFromPoints([[x - r, y, z], [x + r, y, z], [x, y, z - r], [x, y, z + r], [x, y, z], [x, 0, z]]
+      .map((p) => new THREE.Vector3(...p)));
+    moving = !!lift;
+  }
+  for (const it of items) {
+    if (!it.live || it.resting) continue;
+    it.resting = !it.step(dt);
+    refresh(it);
+    moving ||= !it.resting;
+  }
+  if (item?.live) {
+    const height = item.maxHeight ? `\nheight ${item.height.toFixed(1)} m` : '';
+    $('status').textContent = `${item.name}\n${item.status()}${height}`;
+  }
+  return moving;
+}
+
 // ---------------------------------------------------------------- frame loop: draws only when something changed
 let frameRequested = false, lastTime = 0;
 function invalidate() {
   if (!frameRequested) { frameRequested = true; requestAnimationFrame(frame); }
+}
+
+/** invalidate(), without counting the idle time before it as part of the next frame. */
+function wake() {
+  if (!frameRequested) lastTime = performance.now();
+  invalidate();
 }
 
 const keys = new Set();
@@ -151,8 +211,9 @@ function frame(time) {
   const remaining = azimuthGoal - view.azimuth;
   view.azimuth = Math.abs(remaining) < 0.002 ? azimuthGoal : view.azimuth + remaining * (1 - Math.exp(-14 * dt));
 
+  const moving = stepMotion(Math.min(dt, 0.05));
   draw();
-  if (ahead || side || zoom || turn || view.azimuth !== azimuthGoal) invalidate();
+  if (moving || ahead || side || zoom || turn || view.azimuth !== azimuthGoal) invalidate();
   else saveView();
 }
 
@@ -204,6 +265,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (!frameRequested) lastTime = performance.now();
   const quarter = Math.PI / 2;
+  if (e.code === 'Space') e.preventDefault();
   if (e.code === 'Tab') {
     e.preventDefault();
     const n = items.length;
@@ -216,7 +278,7 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'KeyF' && items[selected]) fit(items[selected].box);
     else if (e.code === 'KeyP') { gamePixels = !gamePixels; resize(); }
     else if (e.code === 'KeyH') $('help').hidden = !$('help').hidden;
-    else if (/^Digit[1-5]$/.test(e.code)) {
+    else if (/^Digit[1-6]$/.test(e.code)) {
       const i = items.findIndex((item) => item.band === BANDS[e.code.at(-1) - 1]);
       if (i >= 0) select(i, true);
     }
@@ -225,7 +287,7 @@ addEventListener('keydown', (e) => {
 });
 /** Nearest cube diagonal, so quarter turns after a free rotate land on true isometric again. */
 function snapAzimuth(a) { return Math.round((a - Math.PI / 4) / (Math.PI / 2)) * Math.PI / 2 + Math.PI / 4; }
-addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('keyup', (e) => { keys.delete(e.code); invalidate(); });
 addEventListener('blur', () => keys.clear());
 
 const pointers = new Map();
@@ -237,6 +299,8 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.classList.add('dragging');
 });
 canvas.addEventListener('pointermove', (e) => {
+  Object.assign(pointer, { x: e.clientX, y: e.clientY, seen: true });
+  if (items[selected]?.live) wake();
   const p = pointers.get(e.pointerId);
   if (!p) return;
   const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -299,7 +363,7 @@ function addGround() {
   const m = 2000;
   const shape = rect(new THREE.Shape(), { x: bounds.min.x - m, z: bounds.min.z - m }, { x: bounds.max.x + m, z: bounds.max.z + m });
   // dioramas with pits and harbours go below ground level: leave the ground out there
-  for (const { box } of items) if (box.min.y < -0.1) shape.holes.push(rect(new THREE.Path(), box.min, box.max));
+  for (const { box, live } of items) if (!live && box.min.y < -0.1) shape.holes.push(rect(new THREE.Path(), box.min, box.max));
   const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial(LOOK.GROUND));
   ground.position.y = -0.01;
   ground.receiveShadow = true;
@@ -321,7 +385,7 @@ resize();
 try {
   const model = await loadModel('mvk.glb', (e) => {
     $('status').textContent = `Loading… ${(e.loaded / 1e6).toFixed(0)} MB`;
-  });
+  }, createMotion);
   items = model.items;
   for (const material of model.materials) material.setValues(LOOK.MATERIALS[material.name] ?? {});
   scene.add(model.group);
@@ -337,4 +401,4 @@ try {
   $('status').textContent = `Could not load mvk.glb (${error.message}).\nRun build.py, then export_gltf.py; see README.md.`;
 }
 // for poking at from the console
-Object.assign(window, { THREE, scene, renderer, camera, view, invalidate, draw });
+Object.assign(window, { THREE, items, scene, renderer, camera, view, invalidate, draw });

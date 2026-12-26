@@ -208,7 +208,7 @@ def _rail_profile(z0, z1, head=RAIL_HEAD, foot=0.14):
             (-foot / 2, z0 + 0.14 * hh)]
 
 
-@part("Track.Rail", show=[{}, dict(length=6, ballast=False)])
+@part("Track.Rail", show=[{}, dict(length=6, ballast=False), dict(length=1.2)])
 def track_rail(b, length=12.0, sleepers=True, ballast=True):
     """Straight standard-gauge track panel: two flat-bottom rails on sleepers (0.6 m spacing) over a low ballast
     bed.  Panels butt end to end (sleeper pattern is continuous across joints).

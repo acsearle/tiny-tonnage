@@ -6,7 +6,7 @@ Conventions (see README.md):
   * items reuse other items via collection INSTANCES (Builder.add / Builder.attach), never by copying.
   * objects inside an item are named "<collection name>:<local name>".
 """
-import bpy, bmesh, math, inspect, importlib, pkgutil, traceback
+import bpy, bmesh, json, math, inspect, importlib, pkgutil, traceback
 from math import radians, sin, cos, pi
 from mathutils import Vector, Matrix, Euler
 from mathutils.geometry import tessellate_polygon
@@ -459,6 +459,39 @@ class Builder:
         self._link(ob, at, rot, parent)
         _SOCKETS[self.name][name] = local_matrix(ob)
         return ob
+
+    # -- rigging: records for the runtime (README "Animation"), exported as glTF node extras ----------
+    def rig(self, ob, **rec):
+        """Attach a rig record to an object: a joint, a dependent link, a mount or a named pin."""
+        ob["mvk"] = json.dumps({**json.loads(ob.get("mvk", "{}")), **rec})
+        return ob
+
+    def joint(self, name, kind, at=(0, 0, 0), rot=(0, 0, 0), parent=None, **rec):
+        """Pivot empty that the runtime moves: kind 'pitch' (+ = up) | 'yaw' (+ = left), in degrees, or
+        'forward' | 'left' | 'up', in metres.  rec: min, max, rate (units per second).  Parent the moving
+        parts to it - and never to an instance made by add(): the glTF exporter misplaces those children."""
+        return self.rig(self.empty("joint." + name, at=at, rot=rot, parent=parent), name=name, joint=kind, **rec)
+
+    def solver(self, kind, **rec):
+        """Declare how this item is driven; `rec` names the rigged objects that the solver moves."""
+        return self.rig(self.empty("rig"), solver=kind, **rec)
+
+    def aimed(self, name, buf, at, to, target, parent=None, stretch=False):
+        """Object modelled along its local +X, placed at `at` and pointing at `to` (both in ITEM space),
+        with its local Y kept lateral.  At runtime it keeps pointing at the origin of the rigged object
+        `target`.  stretch=True: `buf` has unit length and is scaled to reach.  `buf` may be an earlier
+        object, whose mesh is then shared."""
+        full = f"{self.name}:{name}"
+        ob = bpy.data.objects.new(full, buf.data if isinstance(buf, bpy.types.Object) else buf.to_mesh(full))
+        self._link(ob, (0, 0, 0), (0, 0, 0), parent)
+        at, to = Vector(at), Vector(to)
+        x = (to - at).normalized()
+        y = (Vector((0, 1, 0)) - x * x.y).normalized()
+        M = Matrix.Translation(at) @ Matrix((x, y, x.cross(y))).transposed().to_4x4()
+        if stretch:
+            M = M @ Matrix.Diagonal(((to - at).length, 1, 1, 1))
+        ob.matrix_basis = (local_matrix(parent).inverted() @ M) if parent is not None else M
+        return self.rig(ob, name=name, aim=target, **({"stretch": True} if stretch else {}))
 
     def attach(self, child, to=None, socket=None, child_socket=None, at=(0, 0, 0), rot=(0, 0, 0),
                scale=1.0, name=None):

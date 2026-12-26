@@ -274,9 +274,12 @@ def crane_sts(b, boom_angle=0.0, trolley=35.0, hoist=25.0, container=40, gauge=3
     ts = trolley_spreader(drop=round(RZ - hz, 2), length=int(container) if container else 40, machinery=False,
                           cab_drop=round(GH + 0.8, 2))
     ti = b.add(ts, at=(xw + tx, 0, RZ), name="trolley")
-    b.attach(cab_operator(style='crane'), to=ti, socket="cab", name="cab")
+    b.rig(ti, name="trolley", joint="forward", min=xw - (gauge + backreach) + 4.0,
+          max=xw + (-6.0 if boom_angle > 1.0 else outreach - 3.0), rate=4.0)
+    b.rig(b.attach(cab_operator(style='crane'), to=ti, socket="cab", name="cab"), mount="trolley")
     if hc:
-        b.attach(hc, to=ti, socket="spreader_bottom", child_socket="top", name="container")
+        b.rig(b.attach(hc, to=ti, socket="spreader_bottom", child_socket="top", name="container"), mount="spreader")
+    b.solver("cartesian", trolley="trolley", hoist="spreader", load=ch, travel_rate=0.75)
     b.socket("rail_water", at=(xw, 0, 0))
     b.socket("rail_land", at=(xl, 0, 0))
     b.socket("trolley", at=(xw + tx, 0, RZ))
