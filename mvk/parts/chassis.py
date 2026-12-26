@@ -345,6 +345,8 @@ def bumper_front(b, width=2.5):
     m.box((0.16, 0.9, 0.03), at=(0.03, 0, -0.24), origin='b', mat="dark")
     m.box((0.06, 0.12, 0.12), at=(0.13, 0, -0.52), mat="metal")
     b.commit("bumper", m)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(0.2, s * (h - 0.62), -0.44), pitch=-4)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -931,6 +933,7 @@ def powerpack_spmt(b, cab=False):
         c.box((0.5, 0.3, 0.04), at=(cx, y1 + 0.15, zf), origin='b', mat="dark")       # step
         c.box((0.04, 0.04, 0.9), at=(x0 + 0.1, y1 + 0.02, zf + 0.3), origin='b', mat="accent")   # grab rail
         b.commit("cab", c)
+        b.light("work", "work", at=(rx1 + 0.05, cy, zt), pitch=-32)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -1083,6 +1086,8 @@ def frame_haul(b, length=11.0, wheelbase=5.9, deck_w=7.0, deck_z=4.3, hinge_z=2.
         for x in (tx0 - 0.2, tx0 - 0.7):      # cradle beams under the rails (the hoist rams pass above)
             m.box((0.14, 5.9, 0.20), at=(x, 0, 1.52), mat="body")
     b.commit("frame", m)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(3.1, s * 2.3, 1.6), pitch=-6, cd=40000, range=38)
     b.socket("axle_front", at=(0, 0, R))
     b.socket("axle_rear", at=(xr, 0, R))
     b.socket("hinge", at=(hx, 0, hz))

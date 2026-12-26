@@ -718,6 +718,7 @@ def trolley_crane(b, width=6.0, length=5.0, machinery=True, cab_mount=True, cab_
         b.socket("cab_roof", at=(xc, 0, -cd))
         b.socket("cab", at=(xc, 0, -cd - STD["OPCAB_H"]))
     b.commit("frame", m)
+    b.light("flood", "flood", at=(0, 0, 0.3), pitch=-90, cd=18000, range=38, angle=40)
     if machinery:
         hl = min(2 * xg + 0.6, 3.4)
         b.add(house_machinery(length=round(hl, 2), width=round(min(W * 0.5, 3.0), 2), height=2.6, platform=False),
@@ -847,5 +848,8 @@ def pylon_light(b, height=25.0):
     for y in (-1.5, 1.5):
         m.beam((0.5, y, H - 1.54), (0.5, y, H), 0.08, 0.08, mat="metal", up=(1, 0, 0))
     b.commit("pylon", m)
+    for s, n in ((1, "l"), (-1, "r")):                  # one light per four lamps, fanned out
+        b.light("bank_" + n, "mast", at=(0.9, s * 0.75, H - 0.6), pitch=-48, yaw=s * 32,
+                cd=round(80 * H * H), range=round(2.2 * H))
     b.socket("top", at=(0, 0, H))
     b.socket("foot", at=(0, 0, 0))

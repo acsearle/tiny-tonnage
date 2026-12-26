@@ -122,6 +122,8 @@ def cab_light(b, crew=False, nose='ute'):
     _rails(m, xf - 0.35, xc)
     _mirrors(m, xcowl - 0.12, HW, BELT + 0.17, reach=0.1, h=0.22, w=0.13)
     b.commit("cab", m)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(xf + 0.06, s * 0.7, zg1 - 0.14), pitch=-6)
     b.socket("back", at=(xc, 0, 0))
     b.socket("floor", at=(xc, 0, SILL))
     b.socket("axle_front", at=(0, 0, AXZ))

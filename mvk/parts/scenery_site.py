@@ -394,6 +394,7 @@ def scenery_hut(b, length=12.0, width=3.3, height=2.9, windows=4, blocks=0.4, ac
             m.box((0.8, 0.3, 0.6), at=(x, W2 + 0.17, 0.0 + z0 * 0.2), origin='b', mat="body")
             m.box((0.06, 0.06, 1.2), at=(x, W2 + 0.04, z0 + 0.6), origin='b', mat="metal")
     b.commit("hut", m)
+    b.light("door", "wall", at=(door_x, -W2 - 0.1, z0 + 2.5), pitch=-55, yaw=-90)
     b.socket("door", at=(door_x, -W2 - 0.6, z0 + 0.2))
     b.socket("roof", at=(0, 0, zr + 0.18))
     b.socket("floor", at=(0, 0, z0 + 0.2))
@@ -474,6 +475,10 @@ def scenery_light_tower(b, mast=8.5, deployed=True, yaw=0.0):
                 m.tube((sx, s * 1.5, 0.55), (sx, s * 1.5, 0.0), 0.05, segs=6)
                 m.box((0.3, 0.3, 0.04), at=(sx, s * 1.5, 0), origin='b', mat="metal")
     b.commit("tower", m)
+    for s, n in ((1, "l"), (-1, "r")):                  # one light per two lamps
+        o = 0.2 * ca - s * 0.46 * sa, 0.2 * sa + s * 0.46 * ca
+        b.light("lamps_" + n, "flood", at=(0.7 + o[0], o[1], top + 0.36), pitch=-34 if deployed else -14,
+                yaw=yaw + s * 24)
     b.socket("lamps", at=(0.7, 0, top + 0.35))
     b.socket("hitch", at=(-2.55, 0, 0.45))
 

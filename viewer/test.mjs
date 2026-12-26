@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { findRigs, Elbow, Cartesian, Train, Path } from './src/rig.js';
 import { TRACK } from './src/motion.js';
+import { Lamp, volumeGeometry, volumePoint } from './src/lamps.js';
 
 const file = readFileSync(new URL('../out/gltf/mvk.glb', import.meta.url));
 const { scene } = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
@@ -150,6 +151,58 @@ for (const name of ['V.Excavator.Tracked', 'V.Excavator.Mining']) {
     check(`${node.userData.name}: coupler slides on its shank`, slide, 0.15);
     check(`${node.userData.name}: bogie turn`, turn, 10, 'deg');
   }
+}
+
+// ---- lights
+{
+  const lights = [];
+  scene.traverse((n) => { if (n.isLight) lights.push(n); });
+  const lamps = lights.map((l) => new Lamp(l));
+  check('lights without a range', lamps.filter((l) => !(l.range > 0 && l.range <= 100)).length, 0, '');
+
+  // the volume drawn for a lamp, and its culling sphere, contain everything the lamp can light
+  const kinds = new Map(lamps.map((l) => [`${l.angle} ${l.range}`, l]));
+  const { position, index } = volumeGeometry();
+  let outside = 0, unseen = 0;
+  const [a, b, c] = [0, 0, 0].map(() => new THREE.Vector3()), plane = new THREE.Plane(), p = new THREE.Vector3();
+  for (const lamp of kinds.values()) {
+    const at = (i, v) => v.fromArray(volumePoint(...position.subarray(3 * i, 3 * i + 3), lamp.angle, lamp.range));
+    const planes = [];
+    for (let i = 0; i < index.length; i += 3) {
+      at(index[i], a); at(index[i + 1], b); at(index[i + 2], c);
+      if (new THREE.Triangle(a, b, c).getArea() > 1e-6) planes.push(plane.setFromCoplanarPoints(a, b, c).clone());
+    }
+    const x = new THREE.Vector3(0, 1, 0).cross(lamp.direction).normalize();
+    if (x.lengthSq() < 0.5) x.set(1, 0, 0);
+    const y = lamp.direction.clone().cross(x);
+    for (let polar = 0; polar <= 24; polar++) for (let turn = 0; turn < 48; turn++) {    // the far edge of the light
+      const t = lamp.angle * polar / 24, s = 2 * Math.PI * turn / 48;
+      p.set(Math.sin(t) * Math.cos(s), Math.sin(t) * Math.sin(s), Math.cos(t)).multiplyScalar(lamp.range);
+      for (const q of planes) outside = Math.max(outside, q.distanceToPoint(p));
+      const w = lamp.position.clone().addScaledVector(x, p.x).addScaledVector(y, p.y).addScaledVector(lamp.direction, p.z);
+      unseen = Math.max(unseen, w.distanceTo(lamp.bounds.center) - lamp.bounds.radius);
+    }
+  }
+  check(`light volumes: lit points outside (${kinds.size} shapes)`, outside, 1e-3);
+  check('light bounds: lit points outside', unseen, 1e-3);
+
+  // headlights point ahead and slightly down, from the front of the vehicle
+  const truck = show('V.Truck.Mixer'), box = new THREE.Box3().setFromObject(truck);
+  const heads = lights.filter((l) => l.userData.name.includes('light.head_') && box.distanceToPoint(world(l)) < 0.2)
+    .map((l) => new Lamp(l));
+  check('V.Truck.Mixer: headlights missing', Math.abs(heads.length - 2), 0, '');
+  check('V.Truck.Mixer: headlight aim error', Math.max(...heads.map((l) => THREE.MathUtils.radToDeg(
+    l.direction.angleTo(new THREE.Vector3(1, -Math.tan(4 * Math.PI / 180), 0))))), 0.01, 'deg');
+  check('V.Truck.Mixer: headlights behind the bumper', Math.max(...heads.map((l) => box.max.x - l.position.x)), 0.1);
+
+  // lights on moving parts move with them
+  const crane = show('V.Crane.STS').clone(true), [rig] = findRigs(crane);
+  let flood;
+  crane.traverse((n) => { if (n.isLight && n.userData.name.includes('Trolley.Crane')) flood = n; });
+  const before = world(flood);
+  rig.joints.trolley.set(rig.joints.trolley.value - 10);
+  crane.updateMatrixWorld(true);
+  check('V.Crane.STS: trolley light left behind', Math.abs(before.distanceTo(world(flood)) - 10), 1e-3);
 }
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

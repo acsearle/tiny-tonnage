@@ -5,6 +5,7 @@
 // only used to work out the list of top-level items.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Lamp } from './lamps.js';
 
 const MIRROR = new THREE.Matrix4().makeScale(-1, 1, 1);
 
@@ -25,9 +26,10 @@ function write({ batch, id, matrix, flip }) {
   batch.setMatrixAt(id, scratch);
 }
 
-/** Copy a live item's node matrices to its batch instances, after its nodes have moved. */
+/** Copy a live item's node matrices to its batch instances and lamps, after its nodes have moved. */
 export function refresh(item) {
   item.box.makeEmpty();
+  for (const lamp of item.lamps) lamp.update();
   for (const inst of item.live) {
     write(inst);
     if (!inst.geometry.boundingBox) inst.geometry.computeBoundingBox();
@@ -51,12 +53,15 @@ export async function loadModel(url, onProgress, addMotion) {
     return inst;
   };
   const v = new THREE.Vector3();
+  const lamps = [];
+  const addLamp = (light) => { const lamp = new Lamp(light); lamps.push(lamp); return lamp; };
 
   for (const band of scene.children) {
     const bandName = band.userData.name.replace('MVK.Showcase.', '');
     const bandItems = band.children.map((node) => {
       const box = new THREE.Box3();
       node.traverse((mesh) => {
+        if (mesh.isLight) addLamp(mesh);
         if (!mesh.isMesh) return;
         const { geometry, matrixWorld } = mesh;
         const position = geometry.attributes.position;      // exact: boxes of rotated boxes are too big
@@ -90,10 +95,14 @@ export async function loadModel(url, onProgress, addMotion) {
     const motion = addMotion(find);
     motion.group.updateMatrixWorld(true);
     motion.group.traverse((mesh) => { if (mesh.isMesh) mesh.userData.instance = collect(mesh); });
+    motion.group.traverse((node) => { if (node.isLight) node.userData.lamp = addLamp(node); });
     for (const item of motion.items) {
-      const live = [];
-      item.node.traverse((mesh) => { if (mesh.isMesh) live.push(mesh.userData.instance); });
-      items.push({ ...item, band: 'Motion', box: new THREE.Box3(), live });
+      const live = [], lit = [];
+      item.node.traverse((node) => {
+        if (node.isMesh) live.push(node.userData.instance);
+        if (node.isLight) lit.push(node.userData.lamp);
+      });
+      items.push({ ...item, band: 'Motion', box: new THREE.Box3(), live, lamps: lit });
     }
   }
 
@@ -124,5 +133,5 @@ export async function loadModel(url, onProgress, addMotion) {
     group.add(batch);
   }
   for (const item of items) if (item.live) refresh(item);
-  return { group, items, materials: [...perMaterial.keys()], triangles };
+  return { group, items, lamps, materials: [...perMaterial.keys()], triangles };
 }

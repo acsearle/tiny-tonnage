@@ -18,6 +18,8 @@ Everything here is low-poly static geometry at 0.3-1 m detail, in the scenery ma
   P.Scenery.WashoutPit    truck washout / settling basin
   P.Scenery.Shed          long portal-frame industrial shed with roof monitor, doors, skylights
   P.Scenery.Stack         tall chimney with platform and ladder
+  P.Scenery.FlareStack    guyed gas flare with knock-out drum (a point light at the tip)
+  P.Scenery.Welder        pipe welding on trestles: welder, engine-driven set (a point light at the arc)
   P.Scenery.BagHouse      fume-extraction bag-house filter with hoppers, fan and short stack
   P.Scenery.Duct          straight round gas duct, optionally on trestles
   P.Scenery.ScrapHeap     ragged heap of scrap metal with debris (also a wagon / bucket fill)
@@ -265,6 +267,8 @@ def scenery_batch_tower(b, length=9.0, width=7.0, clear=4.7, deck=6.6, height=22
     xs = L / 2 + 1.2 + 0.55
     m.box((1.2, 1.1, 0.25), at=(xs - 0.25, W / 2 + 1.2 - 0.55, deck - 0.125), mat='metal')
     b.commit("tower", m)
+    for s, n in ((1, "l"), (-1, "r")):                  # under the portal beams, onto the truck lane
+        b.light("bay_" + n, "flood", at=(0, s * (cy + 0.3), clear + 0.2), pitch=-50, yaw=s * 90, range=20)
     b.add(stairs(rise=round(deck, 2), run=round(run, 2), width=0.9),
           at=(xs, W / 2 + 1.2 - 1.1 - run, 0), rot=(0, 0, 90), name="stair")
     b.socket("discharge", at=(0, 0, chute))
@@ -389,6 +393,7 @@ def scenery_cabin(b, length=6.0, width=2.5, height=2.7, windows=3, door=True):
                   mat='metal')
     m.box((0.5, 0.8, 0.7), at=(-L / 2 - 0.25, 0, z0 + 1.2), origin='b', mat='metal')
     b.commit("cabin", m)
+    b.light("door", "wall", at=(-L / 2 + 0.75, W / 2 + 0.1, H - 0.1), pitch=-55, yaw=90)
     b.socket("door", at=(-L / 2 + 0.75, W / 2 + 0.8, 0))
     b.socket("roof", at=(0, 0, H + 0.12))
 
@@ -417,6 +422,7 @@ def scenery_building(b, length=20.0, width=10.0, storeys=2, storey_h=3.6, parape
         m.box((min(4.0, L * 0.3), min(2.5, Wd * 0.4), 1.4), at=(-L * 0.2, 0, H), origin='b', mat='metal')
         m.box((1.5, 1.5, 0.9), at=(L * 0.2, -Wd * 0.15, H), origin='b', mat='metal')
     b.commit("building", m)
+    b.light("door", "wall", at=(L * 0.25, Wd / 2 + 1.0, 2.7), pitch=-65, yaw=90)
     b.socket("roof", at=(0, 0, H))
     b.socket("entrance", at=(L * 0.25, Wd / 2 + 2.0, 0))
 
@@ -537,6 +543,8 @@ def scenery_shed(b, length=120.0, span=36.0, eave=22.0, pitch=6.0, bay=10.0, mon
     for face, off, w, h in doors:
         p = {'xp': (L / 2, off), 'xn': (-L / 2, off), 'yp': (off, S / 2), 'yn': (off, -S / 2)}[face]
         b.socket(f"door{i}", at=(p[0], p[1], 0))
+        yaw = {'xp': 0, 'xn': 180, 'yp': 90, 'yn': -90}[face]
+        b.light(f"door{i}", "flood", at=(p[0] + 0.6 * cos(radians(yaw)), p[1] + 0.6 * sin(radians(yaw)), h + 1.0), pitch=-60, yaw=yaw)
         i += 1
     b.socket("ridge", at=(0, 0, ridge))
     b.socket("eave_l", at=(0, S / 2, eave))
@@ -579,6 +587,68 @@ def scenery_stack(b, height=55.0, d=4.0, taper=0.75, platform=True):
     b.socket("top", at=(0, 0, H))
     b.socket("inlet", at=(0, R0 + 1.2, zi))
     b.socket("platform", at=(0, 0, zp))
+
+
+@part("Scenery.FlareStack", show=[{}])
+def scenery_flare_stack(b, height=28.0, d=0.6):
+    """Gas flare: slender guyed riser with a wind-shielded burner tip, pilot gas line and a horizontal
+    knock-out drum at the foot.  Lit: a point light burns just above the tip.
+    ORIGIN: ground, riser axis.  Extent: x -1..+5 (drum), guys to radius 0.35 height, z 0..height.
+    Sockets: tip (burner outlet), inlet (gas inlet flange on the drum's +X end)."""
+    H, r = float(height), d / 2
+    m = b.buf()
+    m.box((2.0, 2.0, 0.5), origin='b', mat='concrete')
+    m.cyl(r, H - 2.2, axis='Z', at=(0, 0, 0.5 + (H - 2.2) / 2), segs=10, mat='metal')
+    m.lathe([(r, H - 1.8), (r * 1.7, H - 1.5), (r * 1.7, H - 0.2), (r * 1.2, H), (r * 0.9, H - 0.3)], axis='Z',
+            segs=10, mat='dark', caps=False)
+    m.tube((r + 0.12, 0, 0.5), (r + 0.12, 0, H - 1.0), 0.04, segs=5)                     # pilot gas line
+    zg = 0.72 * H
+    m.cyl(r + 0.12, 0.2, axis='Z', at=(0, 0, zg), segs=10, mat='accent')
+    for i in range(3):
+        a = radians(60 + 120 * i)
+        foot = (0.35 * H * cos(a), 0.35 * H * sin(a), 0.3)
+        m.box((0.9, 0.9, 0.5), at=(foot[0], foot[1], 0), origin='b', mat='concrete')
+        m.tube((r * cos(a), r * sin(a), zg), foot, 0.035, segs=4)
+    m.lathe([(0, -1.6), (0.5, -1.4), (0.65, -1.1), (0.65, 1.1), (0.5, 1.4), (0, 1.6)], axis='X', at=(3.0, 0, 1.5),
+            segs=12, mat='body')
+    for x in (2.1, 3.9):
+        m.box((0.25, 1.1, 1.1), at=(x, 0, 0), origin='b', mat='concrete')
+    m.tube((0, 0, 1.5), (1.6, 0, 1.5), 0.2, segs=8)
+    b.commit("flare", m)
+    b.light("flame", "flare", at=(0, 0, H + 0.8))
+    b.socket("tip", at=(0, 0, H))
+    b.socket("inlet", at=(4.6, 0, 1.5))
+
+
+@part("Scenery.Welder", show=[{}])
+def scenery_welder(b, pipe_d=0.6):
+    """Site welding: a length of pipe on two trestles, a kneeling welder at the joint (+Y side) and an
+    engine-driven welding set with its cable.  A point light burns at the arc.
+    ORIGIN: ground under the joint; pipe along X.  Extent: x +-2.0, y -0.4..+2.9, z 0..1.4.
+    Sockets: arc."""
+    z = 0.75
+    m = b.buf()
+    m.cyl(pipe_d / 2, 4.0, axis='X', at=(0, 0, z), segs=12, mat='metal')
+    m.cyl(pipe_d / 2 + 0.02, 0.06, axis='X', at=(0, 0, z), segs=12, mat='dark')            # the joint
+    for x in (-1.3, 1.3):
+        for s in (1, -1):
+            m.beam((x, s * 0.45, 0), (x, s * 0.12, z - pipe_d / 2 + 0.05), 0.08, mat='accent', up=(1, 0, 0))
+        m.box((0.1, 0.6, 0.08), at=(x, 0, z - pipe_d / 2 - 0.03), mat='accent')
+    # welder, kneeling and leaning towards the joint
+    m.box((0.32, 0.62, 0.2), at=(0, 1.02, 0), origin='b', mat='dark')
+    m.box((0.32, 0.26, 0.4), at=(0, 0.86, 0.12), origin='b', mat='dark')
+    m.box((0.42, 0.26, 0.55), at=(0, 0.92, 0.45), rot=(18, 0, 0), origin='b', mat='accent', taper=(0.9, 0.9))
+    m.lathe([(0, -0.14), (0.12, -0.08), (0.13, 0.05), (0, 0.15)], axis='Z', at=(0, 0.72, 1.12), segs=8, mat='dark')
+    for s in (1, -1):
+        m.beam((s * 0.2, 0.78, 0.92), (s * 0.05, pipe_d / 2 + 0.12, z + 0.08), 0.1, mat='accent')
+    # welding set and cable
+    m.box((1.4, 0.7, 0.85), at=(-0.9, 2.5, 0.12), origin='b', mat='body')
+    m.box((1.5, 0.8, 0.12), at=(-0.9, 2.5, 0), origin='b', mat='dark')
+    m.box((0.02, 0.5, 0.4), at=(-0.19, 2.5, 0.4), origin='b', mat='dark')
+    m.pipe([(-0.18, 2.4, 0.3), (0.5, 2.0, 0.03), (0.5, 1.2, 0.03), (0.2, 0.8, 0.5)], 0.025, mat='dark', segs=4)
+    b.commit("welding", m)
+    b.light("arc", "arc", at=(0, pipe_d / 2 + 0.12, z + 0.12))
+    b.socket("arc", at=(0, pipe_d / 2 + 0.05, z + 0.05))
 
 
 @part("Scenery.BagHouse", show=[{}])

@@ -43,7 +43,8 @@ stored in the URL: paste the URL to point at something.
 * `viewer/src/rig.js`    solvers and followers for moving machines (see "Animation"); no rendering in it.
 * `viewer/src/motion.js` the proving ground in front of the parts (key 6): an excavator, a quay crane and a
   train on a loop, each following the pointer while selected.
-* `viewer/test.mjs`      `npm test`: checks the solvers against the poses Blender exported.
+* `viewer/src/lamps.js`  the kit's lights, packed for instanced drawing; `night.js` draws them (see "Lights").
+* `viewer/test.mjs`      `npm test`: checks the solvers against the poses Blender exported, and the lights.
 
 "1 px" is a CSS pixel, so high-DPI screens draw it more finely; P switches to one rendered pixel per 0.1 m.
 Ground is left out under scenarios that go below grade (mine pit, harbours).  The Blender showcase does not do
@@ -69,6 +70,23 @@ Rigged so far: both backhoe excavators, `V.Crane.STS` (not its boom hinge) and a
 machines still have rams and ropes baked into one posed mesh; `arms._cylinder` and `Builder.aimed` are the
 replacements.  Children of a moving part must be parented to its joint, never to an instance made by `add()`:
 the Blender glTF exporter misplaces those.
+
+## Lights
+
+Lamps that light up their surroundings are Blender lights inside the parts, exported with KHR_lights_punctual in
+candela.  `b.light(name, kind, at, pitch, yaw)` adds one; the kinds (`head`, `work`, `flood`, `mast`, `wall`,
+`beam`, and the point lights `flare` and `arc`) are in `LIGHTS` in `mvk/core.py`, with intensity, cone and colour.
+
+* `range` is where the light has faded to nothing.  It is short on purpose: it sets the runtime cost.
+* One light stands for a bank of lamps, except headlights, which are separate.
+* A light on a moving part takes the joint as `parent`, like geometry.
+* They cast no shadows, so they shine through walls: aim them away from buildings.
+* Lamps that are only seen (beacons, tail lights, glowing lenses) are left for the texturing pass.
+
+In the viewer N switches between day and night.  `LOOK.NIGHT` sets moonlight, ambient and `lamps`, the exposure
+of all lamps.  At night the scene is drawn once with its stock materials, which also write a g-buffer (albedo,
+roughness, normal, metalness); each lamp then adds its light to the pixels its volume covers.  The day view does
+not use the g-buffer.
 
 ## What is in the kit
 

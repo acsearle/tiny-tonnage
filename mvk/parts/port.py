@@ -206,6 +206,9 @@ def frame_straddle_side(b, length=9.2, height=13.7, col_spread=5.4, d=PORT_TIRE_
         for i in range(1, nb):
             m.box((cx + 0.1, cy + 0.1, 0.1), at=(x, 0, zb1 + (H - zb1) * i / nb))
     m.box((col_spread + cx, cy, 0.6), at=(0, 0, H - 0.6), origin='b')
+    for sx, n in ((1, "front"), (-1, "rear")):
+        b.light("flood_" + n, "flood", at=(sx * (col_spread / 2 + cx / 2 + 0.1), 0, H - 1.0), pitch=-52,
+                yaw=0 if sx > 0 else 180)
     b.commit("frame", m)
     for i, x in enumerate(xs):
         b.socket(f"wheel_{i + 1}", at=(x, 0, d / 2))
@@ -293,6 +296,9 @@ def frame_lifttruck(b, wheelbase=6.5, width=2.0, pivot_z=4.0, towers=True, d=POR
         b.socket("boom_pivot", at=(px, 0, pz))
         b.socket("ram_l", at=(xf - 0.65, 0.85, z1 + 0.28))
         b.socket("ram_r", at=(xf - 0.65, -0.85, z1 + 0.28))
+    for sy, n in ((1, "l"), (-1, "r")):
+        m.box((0.1, 0.3, 0.2), at=(xf + 0.99, sy * (hw - 0.3), z1 - 0.2), mat="metal")
+        b.light("head_" + n, "head", at=(xf + 1.1, sy * (hw - 0.3), z1 - 0.2), pitch=-8)
     b.commit("frame", m)
 
 

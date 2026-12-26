@@ -315,6 +315,9 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
         b.add(cab_c, at=cab_at, scale=cs, name="cab")
         b.socket("cab", at=cab_at)
     b.commit("fittings", m)
+    for s, n in ((1, "l"), (-1, "r")):                    # pylon floods onto the deck and the ground beside it
+        b.light("pylon_" + n, "mast", at=(tower_x, s * (pw / 2 + 0.4), depth + 0.55 * H), pitch=-62, yaw=s * 70,
+                cd=26000, range=40, color=(0.90, 0.95, 1.00))
     b.socket("slew", at=(0, 0, 0))
     b.socket("deck_top", at=sock(deck_c, "top"))
     b.socket("deck_rear", at=sock(deck_c, "rear"))

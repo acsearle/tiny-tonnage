@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadModel, refresh } from './model.js';
 import { createMotion } from './motion.js';
+import { NightRenderer, withGBuffer } from './night.js';
 import * as LOOK from './look.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +27,17 @@ const sunDir = new THREE.Vector3(...LOOK.SUN.direction).normalize();
 sun.castShadow = true;
 sun.shadow.mapSize.setScalar(LOOK.SUN.shadowMap);
 scene.add(sun, sun.target);
+
+let night = false, nightRenderer = null;            // nightRenderer: once the lamps are loaded
+function setNight(on) {
+  night = on;
+  const { color, intensity } = on ? LOOK.NIGHT.moon : LOOK.SUN;
+  sun.color.set(color);
+  sun.intensity = intensity;
+  scene.environmentIntensity = on ? LOOK.NIGHT.ambient : LOOK.AMBIENT;
+  scene.background.set(on ? LOOK.NIGHT.background : LOOK.BACKGROUND);
+  invalidate();
+}
 
 // ---------------------------------------------------------------- view state
 // Isometric: orthographic, looking down the diagonal of a cube.
@@ -85,7 +97,7 @@ function resetView() {
 }
 
 // ---------------------------------------------------------------- selection
-const outline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd2491f }));
+const outline = new THREE.LineLoop(new THREE.BufferGeometry(), withGBuffer(new THREE.LineBasicMaterial({ color: 0xd2491f })));
 outline.visible = false;
 outline.frustumCulled = false;
 scene.add(outline);
@@ -132,7 +144,8 @@ function hitsPart(ray, item) {
 }
 
 // ---------------------------------------------------------------- live machines: the selected one follows the pointer
-const marker = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xd2491f, depthTest: false }));
+const marker = new THREE.LineSegments(new THREE.BufferGeometry(), 
+  withGBuffer(new THREE.LineBasicMaterial({ color: 0xd2491f, depthTest: false })));
 marker.visible = false;
 marker.frustumCulled = false;
 marker.renderOrder = 1;
@@ -238,8 +251,10 @@ function draw() {
   sun.target.position.copy(centre).addScaledVector(u, snap(u)).addScaledVector(v, snap(v));
   sun.position.copy(sun.target.position).addScaledVector(sunDir, r + 500);
 
-  renderer.render(scene, camera);
-  $('scale').textContent = `1 px = ${view.mpp.toFixed(3)} m  (${Math.round(100 * LOOK.METRES_PER_PIXEL / view.mpp)}%)`;
+  if (night && nightRenderer) nightRenderer.render(scene, camera);
+  else renderer.render(scene, camera);
+  $('scale').textContent = `1 px = ${view.mpp.toFixed(3)} m  (${Math.round(100 * LOOK.METRES_PER_PIXEL / view.mpp)}%)`
+    + (night && nightRenderer ? `  ${nightRenderer.drawn} lights` : '');
 }
 
 // The view lives in the URL, so it survives reloads and can be pasted into feedback.
@@ -247,6 +262,7 @@ function saveView() {
   const p = new URLSearchParams({ x: view.x.toFixed(1), z: view.z.toFixed(1), mpp: view.mpp.toFixed(4),
     az: THREE.MathUtils.radToDeg(view.azimuth).toFixed(1) });
   if (items[selected]) p.set('item', items[selected].name);
+  if (night) p.set('night', 1);
   history.replaceState(null, '', '#' + p);
 }
 function restoreView() {
@@ -255,6 +271,7 @@ function restoreView() {
   if (![n('x'), n('z'), n('mpp'), n('az')].every(Number.isFinite)) return false;
   Object.assign(view, { x: n('x'), z: n('z'), mpp: clampScale(n('mpp')), azimuth: THREE.MathUtils.degToRad(n('az')) });
   azimuthGoal = view.azimuth;
+  setNight(p.has('night'));
   select(items.findIndex((item) => item.name === p.get('item')));
   return true;
 }
@@ -277,6 +294,7 @@ addEventListener('keydown', (e) => {
     else if (e.code === 'Digit0') view.mpp = LOOK.METRES_PER_PIXEL;
     else if (e.code === 'KeyF' && items[selected]) fit(items[selected].box);
     else if (e.code === 'KeyP') { gamePixels = !gamePixels; resize(); }
+    else if (e.code === 'KeyN') setNight(!night);
     else if (e.code === 'KeyH') $('help').hidden = !$('help').hidden;
     else if (/^Digit[1-6]$/.test(e.code)) {
       const i = items.findIndex((item) => item.band === BANDS[e.code.at(-1) - 1]);
@@ -364,7 +382,7 @@ function addGround() {
   const shape = rect(new THREE.Shape(), { x: bounds.min.x - m, z: bounds.min.z - m }, { x: bounds.max.x + m, z: bounds.max.z + m });
   // dioramas with pits and harbours go below ground level: leave the ground out there
   for (const { box, live } of items) if (!live && box.min.y < -0.1) shape.holes.push(rect(new THREE.Path(), box.min, box.max));
-  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial(LOOK.GROUND));
+  const ground = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), withGBuffer(new THREE.MeshStandardMaterial(LOOK.GROUND)));
   ground.position.y = -0.01;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -387,7 +405,9 @@ try {
     $('status').textContent = `Loading… ${(e.loaded / 1e6).toFixed(0)} MB`;
   }, createMotion);
   items = model.items;
-  for (const material of model.materials) material.setValues(LOOK.MATERIALS[material.name] ?? {});
+  for (const material of model.materials) withGBuffer(material).setValues(LOOK.MATERIALS[material.name] ?? {});
+  nightRenderer = new NightRenderer(renderer, model.lamps);
+  nightRenderer.strength = LOOK.NIGHT.lamps;
   scene.add(model.group);
   addGround();
   fillMenu();
@@ -401,4 +421,4 @@ try {
   $('status').textContent = `Could not load mvk.glb (${error.message}).\nRun build.py, then export_gltf.py; see README.md.`;
 }
 // for poking at from the console
-Object.assign(window, { THREE, items, scene, renderer, camera, view, invalidate, draw });
+Object.assign(window, { THREE, items, scene, renderer, camera, view, invalidate, draw, nightRenderer, setNight });

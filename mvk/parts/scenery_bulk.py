@@ -245,6 +245,10 @@ def scenery_building(b, length=20.0, width=10.0, storeys=2, storey_h=3.6, window
     m.box((0.06, 1.2, 2.2), at=(L / 2 - 0.07, W * 0.3, 0.3), origin='b', mat="dark")
     m.box((1.4, 2.4, 0.15), at=(L / 2 + 0.6, W * 0.3, 2.8), origin='b', mat="body")
     b.commit("building", m)
+    b.light("door", "wall", at=(L / 2 + 0.6, W * 0.3, 2.7), pitch=-65)
+    if not windows:
+        for i, x in enumerate((-L * 0.25, L * 0.25)):
+            b.light(f"roller_{i + 1}", "flood", at=(x, W / 2 + 0.3, dh + 0.8), pitch=-60, yaw=90, range=22)
     b.socket("roof", at=(0, 0, H + 0.25))
     b.socket("door", at=(L / 2, W * 0.3, 0.3))
 

@@ -26,6 +26,14 @@ export const SUN = {
 export const AMBIENT = 0.45;      // strength of the image-based environment light
 export const EXPOSURE = 1.0;
 
+// Night (key N).  Lamps are as authored in mvk/core.py LIGHTS, in candela; LAMPS is their exposure.
+export const NIGHT = {
+  background: 0x0a0d12,
+  moon: { color: 0x9fb8e6, intensity: 0.35 },
+  ambient: 0.04,
+  lamps: 0.025,
+};
+
 export const METRES_PER_PIXEL = 0.1;
 export const PAN_SPEED = 900;     // ground speed in pixels' worth of metres per second
 export const START_ITEM = 'V.Truck.Mixer';   // what the default view is centred on

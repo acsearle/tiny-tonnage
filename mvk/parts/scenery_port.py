@@ -199,6 +199,9 @@ def scenery_port_gatehouse(b, lanes=4, lane_w=4.5, length=22.0, clear=5.8):
     m.box((length + 2.2, W + 0.2, 0.35), at=(0, 0, clear + 0.9), origin='b', mat="accent")
     m.box((length - 1.0, W - 3.0, 0.4), at=(0, 0, clear + 0.9), origin='b', mat="metal")  # roof plant
     b.commit("gate", m)
+    for i, y in enumerate(ys):                          # canopy downlights, one per lane at each end
+        for x, n in ((length / 2 - 4.0, "in"), (-length / 2 + 4.0, "out")):
+            b.light(f"lane_{i + 1}_{n}", "wall", at=(x, y, clear - 0.05), pitch=-90, cd=2500)
     for i, y in enumerate(ys):
         b.socket(f"lane_{i + 1}", at=(0, y, 0))
     b.socket("top", at=(0, 0, clear + 1.3))
@@ -233,6 +236,8 @@ def scenery_port_office(b, length=30.0, width=14.0, floors=3, floor_h=3.6, entra
             m.box((0.2, 0.2, 3.2), at=(L / 2 + 2.2, y, 0), origin='b', mat="metal")
         m.box((0.05, 3.0, 2.6), at=(L / 2 - 0.08, 0, 0.4), origin='b', mat="glass")
     b.commit("office", m)
+    if entrance:
+        b.light("entrance", "wall", at=(L / 2 + 1.2, 0, 3.1), pitch=-75, cd=2500)
     b.socket("entrance", at=(L / 2 + 2.4, 0, 0))
     b.socket("roof", at=(0, 0, top + 0.6))
 
@@ -273,6 +278,7 @@ def scenery_port_shed(b, length=48.0, width=26.0, height=17.0, doors=2, door_w=1
     b.commit("shed", m)
     for i, x in enumerate(xs):
         b.socket(f"door_{i + 1}", at=(x, Wd / 2 + 1.0, 0))
+        b.light(f"door_{i + 1}", "flood", at=(x, Wd / 2 + 0.6, door_h + 0.5), pitch=-60, yaw=90, cd=14000, range=36)
     b.socket("roof", at=(0, 0, H + rise))
 
 

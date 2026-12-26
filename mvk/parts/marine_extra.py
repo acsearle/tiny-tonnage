@@ -366,5 +366,6 @@ def wheelhouse_pilot(b, length=4.2, width=5.0, height=2.5, base=0.0):
         m.box((0.5, 0.5, 0.5), at=(0.5, sy * (Wp / 2 - 0.4), zr), origin='b', mat="accent")
     b.commit("house", m)
     b.commit("windows", g)
+    b.light("search", "beam", at=(0.85, 0, zr + 0.3), pitch=-14)
     b.socket("top", at=(0, 0, zr))
     b.socket("floor", at=(0, 0, zb))

@@ -611,6 +611,9 @@ def superstructure_ship(b, width=24, tiers=5, length=14, tier_h=2.8, wing_span=N
         raise ValueError("lifeboat must be 'davit', 'freefall' or 'none'")
     b.commit("house", m)
     b.commit("windows", g)
+    for s, n in ((1, "l"), (-1, "r")):                                       # deck floods on the bridge front
+        b.light("deck_" + n, "mast", at=(bx + bl / 2 + 0.5, s * bw_ * 0.35, zb + bh), pitch=-40, yaw=s * 14,
+                cd=30000, range=45, color=(0.90, 0.95, 1.00))
     b.socket("bridge_top", at=(bx, 0, zr))
     b.socket("mast", at=(mx, 0, zr))
     b.socket("wing_l", at=(wx, span / 2, zb + 0.1))
@@ -915,6 +918,7 @@ def mast_ship(b, height=12.0):
         m.box((0.25, 0.25, 0.3), at=(0, sy * 2.0, 0.78 * H + 0.2), origin='b', mat="accent")
         m.tube((-0.35 * H, sy * 1.6, 0), (0, sy * 0.1, 0.72 * H), 0.07, mat="metal", segs=5)
     b.commit("mast", m)
+    b.light("deck", "flood", at=(-0.5, 0, 0.78 * H), pitch=-50, yaw=180)       # work light over the foredeck
     b.socket("top", at=(0, 0, H))
 
 
@@ -1353,4 +1357,6 @@ def wheelhouse_tug(b, length=9.0, width=6.0):
     m.box((1.4, 1.6, 0.9), at=(-Ld * 0.08, 0, hd + 0.12), origin='b')               # engine room skylight
     b.commit("house", m)
     b.commit("windows", g)
+    b.light("search", "beam", at=(xw + 0.75, 0, zr + 0.3), pitch=-14)
+    b.light("deck", "work", at=(xw - lw / 2 - 0.6, 0, zr), pitch=-45, yaw=180)
     b.socket("top", at=(xw, 0, zr))

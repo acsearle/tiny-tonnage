@@ -61,6 +61,20 @@ MATS = {
     "water":    (0.30, 0.46, 0.56, 1.0), # scenery: harbour / river surface
 }
 
+# Lights that illuminate their surroundings (README "Lights").  cd = peak candela; range = metres at which the
+# light has faded to nothing, kept short on purpose because it sets the runtime cost; angle = half-angle of the
+# cone and core = the part of it at full strength, degrees (no angle: a point light).
+LIGHTS = {
+    "head":   dict(cd=16000, range=26, angle=26, core=2, color=(1.00, 0.86, 0.66)),   # headlight
+    "work":   dict(cd=800, range=13, angle=48, core=12, color=(0.90, 0.95, 1.00)),   # cab-roof work lights
+    "flood":  dict(cd=9000, range=30, angle=60, core=25, color=(0.90, 0.95, 1.00)),   # floodlights on machines, light towers
+    "mast":   dict(cd=60000, range=60, angle=58, core=30, color=(1.00, 0.74, 0.44)),  # high-mast yard lighting
+    "wall":   dict(cd=1500, range=12, angle=70, core=25, color=(1.00, 0.80, 0.55)),   # over doors, under canopies
+    "beam":   dict(cd=90000, range=55, angle=15, core=4, color=(1.00, 0.88, 0.70)),   # locomotive headlight, searchlight
+    "flare":  dict(cd=70000, range=60, color=(1.00, 0.45, 0.12)),                     # burning gas
+    "arc":    dict(cd=2500, range=14, color=(0.55, 0.75, 1.00)),                      # welding arc
+}
+
 REGISTRY = {}      # "P.Axle.Truck" -> Item
 ERRORS = []        # (where, traceback) collected by discover() / build_all()
 _SOCKETS = {}      # collection name -> {socket name: Matrix (collection space)}
@@ -460,6 +474,26 @@ class Builder:
         _SOCKETS[self.name][name] = local_matrix(ob)
         return ob
 
+    def light(self, name, kind, at=(0, 0, 0), pitch=0.0, yaw=0.0, parent=None, **over):
+        """Light of a LIGHTS kind, shining along +X turned left by yaw and up by pitch (degrees; -90 = down).
+        over: cd, range, angle, core or color for this one.  One light may stand for a bank of lamps."""
+        spec = {**LIGHTS[kind], **over}
+        key = "MVK." + kind.capitalize() + (f"({','.join(f'{k}={_fmt(v)}' for k, v in over.items())})" if over else "")
+        li = bpy.data.lights.get(key)
+        if li is None:
+            li = bpy.data.lights.new(key, 'SPOT' if "angle" in spec else 'POINT')
+            li.color = spec["color"]
+            li.energy = spec["cd"] * 4 * pi / 683      # watts; the exporter turns them back into candela
+            li.use_custom_distance, li.cutoff_distance = True, spec["range"]
+            li.use_shadow = False
+            li.shadow_soft_size = 0.1
+            if "angle" in spec:
+                li.spot_size = radians(2 * spec["angle"])
+                li.spot_blend = 1 - spec["core"] / spec["angle"]
+        ob = bpy.data.objects.new(f"{self.name}:light.{name}", li)
+        ob.hide_render = True                           # the clay renders have their own lighting
+        return self._link(ob, at, (0, -90 - pitch, yaw), parent)   # Blender lights shine along -Z
+
     # -- rigging: records for the runtime (README "Animation"), exported as glTF node extras ----------
     def rig(self, ob, **rec):
         """Attach a rig record to an object: a joint, a dependent link, a mount or a named pin."""
@@ -750,9 +784,10 @@ def reset():
             for ob in list(c.objects):
                 bpy.data.objects.remove(ob, do_unlink=True)
             bpy.data.collections.remove(c)
-    for me in list(bpy.data.meshes):
-        if me.users == 0:
-            bpy.data.meshes.remove(me)
+    for data in (bpy.data.meshes, bpy.data.lights):
+        for d in list(data):
+            if d.users == 0:
+                data.remove(d)
     _SOCKETS.clear()
     _HULLS.clear()
 

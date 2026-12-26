@@ -235,6 +235,9 @@ def upper_mining(b, width=7.6, tail=7.0, front=3.4, house_h=3.0, cab_z=3.3, boom
         m.cyl(0.22, 1.5, axis='Z', at=(xh0 + 1.6, sy * 1.6, zr + 0.5), segs=10, mat="metal")
         m.cyl(0.38, 0.8, axis='Z', at=(xh0 + 3.0, sy * 2.4, zr + 0.25), segs=10, mat="dark")
     b.commit("platform", m)
+    b.light("flood_l", "flood", at=(front + 0.1, ym, cab_z - 0.2), pitch=-22, yaw=6, cd=16000, range=36)
+    b.light("flood_r", "flood", at=(xh1 + cl + 0.1, -ym, t + chh), pitch=-22, yaw=-6, cd=16000, range=36)
+    b.light("flood_rear", "flood", at=(-tail - 0.1, 0, t + house_h), pitch=-40, yaw=180, range=24)
 
     hl = xh1 - xh0
     b.add(house_machinery(length=round(hl, 3), width=round(width - 0.2, 3), height=house_h, platform=False),
@@ -314,6 +317,7 @@ def upper_rope_shovel(b, length=12.0, width=12.0, house_h=6.5, cab_z=5.6, gantry
     m.box((1.0, 0.05, 2.0), at=(mx - 0.4, my - mw / 2 - 0.01, t + 0.1), origin='b', mat="dark")
     m.handrail([(mx - ml / 2 + 0.1, my - mw / 2 - 0.05, cab_z), (mx + ml / 2 + 0.25, my - mw / 2 - 0.05, cab_z)],
                h=1.0, t=0.07, post_every=1.6)
+    b.light("flood_cab", "flood", at=(mx + ml / 2 + 0.4, my, cab_z - 0.2), pitch=-20, yaw=6, cd=16000, range=36)
     # lube / air-filter room at the front left, front deck rail, hoist-rope slot and roof rails
     lw = min(2.6, width / 2 - boom_foot_w / 2 - 1.6)
     if lw > 1.0:
@@ -327,6 +331,8 @@ def upper_rope_shovel(b, length=12.0, width=12.0, house_h=6.5, cab_z=5.6, gantry
         m.handrail([(xh0 + 0.3, sy * (width / 2 - 0.3), zr - 0.35), (xh1 - 0.3, sy * (width / 2 - 0.3), zr - 0.35)],
                    h=1.0, t=0.07, post_every=2.5)
     b.commit("frame", m)
+    b.light("flood_house", "flood", at=(xh1 + 0.1, width / 2 - 1.2, zr - 0.5), pitch=-22, yaw=-6, cd=16000, range=36)
+    b.light("flood_rear", "flood", at=(-tail - 0.1, 0, zr - 0.5), pitch=-45, yaw=180, range=24)
 
     b.add(house_machinery(length=length, width=width, height=house_h, platform=True), at=((xh0 + xh1) / 2, 0, t), name="house")
     bl = 1.2                                            # ballast slabs: rear face = tail swing radius

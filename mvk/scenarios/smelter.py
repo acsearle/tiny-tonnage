@@ -39,6 +39,7 @@ from mvk.parts.rail import track_rail
 from mvk.parts.structures import pylon_light
 from mvk.parts.bulk import stockpile
 from mvk.parts.scenery_plant import (scenery_slab, scenery_road, scenery_shed, scenery_stack, scenery_baghouse,
+                                     scenery_flare_stack,
                                      scenery_duct, scenery_scrap_heap, scenery_scrap_bucket, scenery_buffer_stop,
                                      scenery_tank, scenery_building, scenery_fence, load_coil, load_ingots,
                                      load_billets, load_ladle, scenery_push_walls, scenery_sling)
@@ -121,6 +122,7 @@ def plant_smelter(b):
     for i, x in enumerate((-95.0, -65.0, -35.0)):
         b.add(stack, at=(x, -101.0, 0), name=f"stack.{i}", parent=zm)
         _duct(b, (x, -90.0 + 0.2, inl.z), (x, -101.0 + inl.y - 0.3, inl.z), 2.6, zm, f"duct.breeching{i}")
+    b.add(scenery_flare_stack(), at=(-128.0, -88.0, 0), name="flare", parent=zm)     # surplus furnace gas
     BH = (70.0, -84.0, 0.0)
     bh = scenery_baghouse(length=24.0, width=11.0, height=17.0, cells=4)
     b.add(bh, at=BH, name="baghouse", parent=zm)

@@ -263,6 +263,13 @@ def crane_sts(b, boom_angle=0.0, trolley=35.0, hoist=25.0, container=40, gauge=3
         m.extrude([(B.x - 0.7, RZ), (B.x + 0.7, RZ), (B.x + 0.2, RZ + 0.8), (B.x - 0.2, RZ + 0.8)], 0.16,
                   plane='XZ', at=(0, B.y, 0))
     b.commit("structure", m)
+    # floods: portal beams onto the quay lanes, girder and boom undersides onto the backreach and the ship
+    for sy, sn in ((1, "l"), (-1, "r")):
+        b.light("portal_" + sn, "mast", at=(0, sy * (leg_spread / 2 - 0.9), PZ - 1.2), pitch=-80, yaw=-sy * 90,
+                cd=16000, range=34, angle=65)
+        b.light("back_" + sn, "mast", at=(xl - 5.0, sy * (GY + 1.3), zgb), pitch=-75, yaw=180, cd=110000, range=80, angle=35)
+        b.light("boom_" + sn, "mast", at=(0.45 * outreach, sy * (GY + 1.3), -GH - 0.2), pitch=-85, cd=110000, range=80,
+                angle=35, parent=piv)
 
     # -- trolley, cab, spreader, container ---------------------------------------------------
     tx = _clamp(float(trolley), -(gauge + backreach) + 4.0, outreach - 3.0)
@@ -337,6 +344,10 @@ def _yard_gantry(b, rail, span, tiers, wheels, trolley, hoist, container, spread
     b.add(ladder(height=round(Hc + GH + 0.14 - sill_top, 1)), at=(xf, span / 2, sill_top), name="ladder")
     m.box((1.0, 1.3, 0.08), at=(xf + 0.45, span / 2, sill_top - 0.04))
     b.commit("fittings", m)
+    for sx, n in ((1, "front"), (-1, "rear")):   # girder floods onto the block and the truck lane
+        for sy in (-1, 1):
+            b.light(f"flood_{n}_{'l' if sy > 0 else 'r'}", "mast", at=(sx * (spread / 2 + 0.7), sy * span / 4, Hc), pitch=-65,
+                    yaw=0 if sx > 0 else 180, cd=30000, range=40, color=(0.90, 0.95, 1.00))
     # trolley
     tmax = span / 2 - 2.3                        # keeps the trailing cab hanger 0.3 m inside the end tie
     ty = _clamp(float(trolley), -tmax, tmax)
@@ -745,6 +756,8 @@ def tractor_terminal(b, lift=0.0):
     m.cyl(0.07, 0.8, axis='Y', at=(xhg, 0, FT - 0.1), mat="metal", segs=6)
     m.box((0.9, 0.7, 0.08), at=(pfw.x, 0, FT - 0.06 + lf), mat="dark")
     b.commit("body", m)
+    for sy, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(xn + 0.12, sy * 0.85, 0.62), pitch=-4)
     b.socket("fifth_wheel", at=(pfw.x, 0, pfw.z + lf + sock(fw, "kingpin").z))
     b.socket("hitch", at=Vector((ox, 0, FT)) + sock(ch, "rear"))
     b.socket("cab", at=cabp)

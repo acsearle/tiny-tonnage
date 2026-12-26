@@ -239,6 +239,8 @@ def cab_truck_conventional(b, sleeper=0.0, stacks=True):
             m.tube((xs, y, 0.3), (xs, y, 1.4), 0.08, mat="dark")                    # heat shield
             m.tube((xs, y + s * 0.06, -0.15), (xs, s * 0.45, -0.15), 0.06, mat="metal", segs=6)   # elbow to frame
     b.commit("cab", m)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(0.9, s * 0.9, -0.12), pitch=-6)
     b.socket("back", at=(xe, 0, 0))
     b.socket("axle_front", at=(0, 0, AXZ))
     b.socket("roof", at=((xcowl + xb) / 2 - 0.3, 0, 1.94))
@@ -332,6 +334,8 @@ def cab_truck_cabover(b, sleeper=0.0, low=False):
     m.box((0.3, 2 * (hw - 0.2), 0.04), at=(xv + 0.14, 0, gt + 0.06), rot=(0, 10, 0), mat="dark")   # visor
     _mirrors(m, xf - 0.32, hw, (belt + gt) / 2 + 0.05, reach=0.1, h=0.5)
     b.commit("cab", m)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(xf + 0.12, s * 0.83, -0.37), pitch=-4)
     b.socket("back", at=(xb, 0, 0))
     b.socket("axle_front", at=(0, 0, AXZ))
     b.socket("roof", at=((xf + xb) / 2, 0, roof))
@@ -416,6 +420,9 @@ def cab_operator(b, style='excavator'):
     for s in (1, -1):
         m.box((0.1, 0.2, 0.09), at=(xf_t + 0.1, s * (hw_t - 0.18), zt + 0.115), mat="metal")
     b.commit("cab", m)
+    b.light("work", "work", at=(xf_t + 0.2, 0, zt + 0.1), pitch=-60 if style == 'crane' else -25)
+    if style == 'loader':
+        b.light("work_rear", "work", at=(xr_t - 0.1, 0, zt + 0.1), pitch=-32, yaw=180)
     b.socket("roof", at=(0, 0, H))
     b.socket("door", at=(0.3, hw, 0))
     b.socket("front", at=(sh.at(0)[1], 0, 0))
@@ -457,6 +464,7 @@ def cab_haul(b):
         m.box((0.1, 0.24, 0.1), at=(1.2, s * 0.7, zt + 0.13), mat="metal")    # work lights
     _mirrors(m, 0.9, 1.0, 1.5, reach=0.36, h=0.55, w=0.18)
     b.commit("cab", m)
+    b.light("work", "flood", at=(1.3, 0, zt + 0.1), pitch=-30)
     b.socket("roof", at=(0, 0, 2.2))
     b.socket("door", at=(0.25, 1.0, 0))
     b.socket("front", at=(1.04, 0, 0))
@@ -540,6 +548,9 @@ def cab_loco(b, width=3.0, length=2.8, height=2.5, ends=2):
                r2=0.08, mat="metal", segs=6)
     m.box((0.08, 0.6, 0.1), at=(hl * 0.2 + 0.02, 0, height - 0.03), origin='b', mat="metal")
     b.commit("cab", m)
+    b.light("head_front", "beam", at=(xf + 0.2, 0, zs + 0.11), pitch=-8)
+    if ends >= 2:
+        b.light("head_rear", "beam", at=(xr - 0.2, 0, zs + 0.11), pitch=-8, yaw=180)
     b.socket("roof", at=(0, 0, height))
     b.socket("front", at=(hl, 0, 0))
     b.socket("back", at=(-hl, 0, 0))

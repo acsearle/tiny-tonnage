@@ -79,6 +79,7 @@ def boom_conveyor(b, length=30.0, belt_w=1.4, load=False):
     cv_c = conveyor(length=round(L + 0.45 - x0, 3), belt_w=bw, legs=False, load=load,
                     drive_offset=_drive_offset(bw, w, h0))
     b.add(cv_c, at=(x0, 0, zb), name="conveyor")
+    b.light("tip", "mast", at=(L, 0, -h1 / 2), pitch=-75, cd=25000, range=38, color=(0.90, 0.95, 1.00))
     hd = sock(cv_c, "head")
     b.socket("foot", at=(0, 0, 0))
     b.socket("tip", at=(x0 + hd.x, 0, zb))
@@ -181,6 +182,7 @@ def boom_bucket_wheel(b, length=25.0, wheel_d=10.0, belt_w=1.4, buckets=None):
     for s in (-1, 1):
         m.beam((pc.x + s * cw * 0.4, w / 2, zhp), (pc.x + s * cw * 0.4, w / 2, pc.z), 0.12, 0.12, up=(1, 0, 0))
     b.commit("head", m)
+    b.light("wheel", "flood", at=(xw - 0.55 * d - 0.5, w / 2 + 0.2, zbot), pitch=-25, yaw=8, cd=16000, range=round(1.2 * d + 14))
     hd = sock(cv_c, "head")
     b.socket("foot", at=(0, 0, 0))
     b.socket("tip", at=(xw, yw, zw))

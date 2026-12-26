@@ -114,6 +114,8 @@ def frame_loco(b, length=21.2, width=3.1, deck_z=1.72, bogie_centres=None, bogie
             m.beam((s * (xb - 0.04), sy * (hw - 0.04), deck_z), (s * (xb - 0.04), sy * (hw - 0.04), deck_z + 1.05), 0.05,
                    mat="accent", up=(1, 0, 0))
     b.commit("frame", m)
+    for s, e in ((1, "front"), (-1, "rear")):
+        b.light("ditch_" + e, "head", at=(s * (hx + 0.12), 0, zt - 0.25), pitch=-5, yaw=0 if s > 0 else 180)
     b.socket("bogie_front", at=(c / 2, 0, pivot_z))
     b.socket("bogie_rear", at=(-c / 2, 0, pivot_z))
     b.socket("coupler_front", at=(hx, 0, CZ))
@@ -227,6 +229,8 @@ def hood_loco(b, length=14.0, style='long', height=None, width=None, deck_w=3.1,
         for sy in (1, -1):
             m.handrail([(-hl, sy * yr, 0), (hl, sy * yr, 0)], h=1.05, post_every=1.8)
     b.commit("hood", m)
+    s = -1 if style == 'long' else 1
+    b.light("head", "beam", at=(s * (hl + 0.1), 0, H - 0.27), pitch=-7, yaw=0 if s > 0 else 180)
     b.socket("front", at=(hl, 0, 0))
     b.socket("back", at=(-hl, 0, 0))
     b.socket("top", at=(0, 0, H))

@@ -9,6 +9,7 @@ from mvk.parts.scenery_site import (scenery_ground, scenery_earthwork, scenery_r
                                     scenery_fence, scenery_barrier, scenery_fuel_tank, scenery_hut,
                                     scenery_light_tower, scenery_pond, scenery_pile_row, ROAD_Z, TRACK_Z)
 from mvk.parts.bulk import stockpile
+from mvk.parts.scenery_plant import scenery_welder
 from mvk.parts.bodies import load_heap
 from mvk.parts.road import load_pipes, load_lumber
 from mvk.parts.containers import container_iso
@@ -367,6 +368,7 @@ def site_earthmoving(b, traffic=True, fences=True):
     put(spmt(lines=4, modules=2, layout='split', load='bridge_beam'), (PAD_X, PAD_Y + 10.0, pz), 0, "spmt_girder",
         zd)
     put(load_bridge_beam(length=24.0), (PAD_X - 6.0, PAD_Y - 2.0, pz), 0, "girder_stored", zd)
+    put(scenery_welder(), (PAD_X + 9.0, PAD_Y - 6.5, pz), 0, "welder", zd)
     put(load_pipes(length=12.0, d=0.9, rows=2), (PAD_X + 20.0, PAD_Y - 2.0, pz), 90, "pipes_stored", zd)
     put(truck_articulated(trailer='flatbed', load='pipes'), (PAD_X - 2.0, PAD_Y - 12.0, pz), 0, "flatbed_semi", zd)
     cl = container_iso(length=20, style='open_top')

@@ -178,7 +178,9 @@ def frame_articulated_front(b, scale=1.0, axle_x=1.65, tyre_d=EM_D, tyre_w=EM_W,
             zb = R + sqrt(max(0.01, rf * rf - (0.62 * k) ** 2)) - 0.08
             m.beam((xb, sy * 0.4 * s, zb), (xb, sy * (y0 + 0.15), zb), 0.16 * s, 0.10 * s)     # fender bracket
             m.box((0.10, 0.22, 0.16), at=(pts[-1][0] - 0.02, sy * (y0 + y1) / 2, pts[-1][1] + 0.10), mat="metal")
-            b.socket("light_" + ("l" if sy > 0 else "r"), at=(pts[-1][0], sy * (y0 + y1) / 2, pts[-1][1] + 0.1))
+            sd = "l" if sy > 0 else "r"
+            b.socket("light_" + sd, at=(pts[-1][0], sy * (y0 + y1) / 2, pts[-1][1] + 0.1))
+            b.light("head_" + sd, "head", at=(pts[-1][0] + 0.06, sy * (y0 + y1) / 2, pts[-1][1] + 0.1), pitch=-12)
     b.commit("frame", m)
     b.socket("hitch", at=(0, 0, (zl + zu) / 2))
     b.socket("axle", at=(xa, 0, R))
@@ -392,6 +394,8 @@ def frame_adt_front(b, axle_x=1.6, nose=3.45, tyre_d=EM_D, tyre_w=EM_W, track=2.
     xs = (xt0 + xt1) / 2
     m.cyl(0.13, 0.3, axis='Z', at=(xs, 0.6, zc + 1.05), mat="metal", segs=8)                           # air pre-cleaner
     b.commit("frame", m)
+    for sy, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(xf - 0.28, sy * (yb + hh) / 2, zk1), pitch=-8)
     tip = _stack(b, xs, -0.55, zc + 0.85, 1.25)
     b.socket("hitch", at=(0, 0, ADT_HITCH_Z))
     b.socket("axle", at=(xa, 0, R))
@@ -586,6 +590,8 @@ def frame_surface_miner(b, length=15.0, drum_w=4.2, drum_d=1.8, deck_z=3.8, trac
             m.beam((x, sy * hw, deck_z - 0.14), (x, sy * (hw + 0.8), deck_z - 0.14), 0.08, 0.08)
         m.box((0.06, 0.84, 1.3), at=(xw1 - 0.03, sy * (hw + 0.42), deck_z - 1.4), origin='b')
     b.commit("frame", m)
+    for sy, n in ((1, "l"), (-1, "r")):
+        b.light("head_" + n, "head", at=(xf + 0.1, sy * (hw - 0.6), deck_z - 0.85), pitch=-12)
     b.socket("drum", at=(0, 0, R))
     b.socket("deck", at=(0, 0, deck_z + 0.06))
     b.socket("cab", at=(xcab, ycab, deck_z + hpl))
@@ -691,6 +697,10 @@ def frame_grader(b, scale=1.0, wheelbase=7.0, tandem=1.85, tyre_d=1.6, tyre_w=0.
               at=(wb, 0, 0))
     m.tube((wb - 0.3 * s, -yfl + 0.05, za - 0.05 * s), (wb - 0.3 * s, yfl - 0.05, za - 0.05 * s), 0.04 * s, segs=6)
     m.cyl(0.11 * s, 0.14 * s, axis='Z', at=(wb - 0.35 * s, 0, 1.43 * s), mat="metal", segs=8)          # drawbar ball
+    for sy, n in ((1, "l"), (-1, "r")):              # headlights on stalks beside the nose
+        m.beam((wb + 0.3 * s, 0, 1.8 * s), (wb + 0.3 * s, sy * 0.5 * s, 1.95 * s), 0.06, 0.06, up=(1, 0, 0))
+        m.box((0.12, 0.26, 0.18), at=(wb + 0.32 * s, sy * 0.5 * s, 2.0 * s), mat="metal")
+        b.light("head_" + n, "head", at=(wb + 0.32 * s + 0.1, sy * 0.5 * s, 2.0 * s), pitch=-9)
     b.commit("frame", m)
     tip = _stack(b, xs, -0.32 * s, 2.47 * s, 0.7 * s, scale=s)
     for nm, x, sy in (("l1", xt, 1), ("l2", -xt, 1), ("r1", xt, -1), ("r2", -xt, -1), ("fl", wb, 1), ("fr", wb, -1)):
