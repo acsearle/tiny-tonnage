@@ -60,13 +60,13 @@ def _rear_axle(what, length, lmin, overhang, axle):
 def _tail_lights(m, x, z0, z1, y0=HW - 0.19, y1=HW - 0.07):
     for s in (1, -1):
         _pane(m, [(x, s * y0, z0), (x, s * y1, z0), (x, s * y1, z1), (x, s * y0, z1)], (-1, 0, 0), t=0.025,
-              mat="accent")
+              mat="red")
 
 
 @part("Cab.Light", show=[{}, dict(crew=True), dict(nose='van')])
 def cab_light(b, crew=False, nose='ute'):
     """Front half of a van / pickup / light truck (Hilux / LandCruiser-79 / Sprinter class): bonnet, upright
-    grille with glass headlights, bumper bar, raked windscreen, front doors (plus rear doors if crew=True),
+    grille with headlights, bumper bar, raked windscreen, front doors (plus rear doors if crew=True),
     flared front wheel arches, side steps, rear window, mirrors, chassis rails under the sill.
     nose='ute' : long, high, nearly flat bonnet (pickup / service ute / light truck).
     nose='van' : short bonnet falling to a lower grille, windscreen further forward and more raked.
@@ -105,7 +105,7 @@ def cab_light(b, crew=False, nose='ute'):
           mat="dark")
     for s in (1, -1):
         _pane(m, [(xf, s * 0.55, zg1 - 0.24), (xf, s * 0.85, zg1 - 0.24), (xf, s * 0.85, zg1 - 0.04),
-                  (xf, s * 0.55, zg1 - 0.04)], (1, 0, 0), t=0.03, mat="glass")
+                  (xf, s * 0.55, zg1 - 0.04)], (1, 0, 0), t=0.03, mat="lens")
         _pane(m, [(xf, s * (HW - 0.1), Z_BUMP[0]), (xf - 0.1, s * HW, Z_BUMP[0]), (xf - 0.1, s * HW, Z_BUMP[1]),
                   (xf, s * (HW - 0.1), Z_BUMP[1])], (1, s, 0), t=0.06, mat="dark")
     _pane(m, [(xf, -HW + 0.1, Z_BUMP[0]), (xf, HW - 0.1, Z_BUMP[0]), (xf, HW - 0.1, Z_BUMP[1]),

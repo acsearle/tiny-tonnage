@@ -1,8 +1,8 @@
 RAIL family reference (after review fixes). Both modules build clean; all 17 vehicle show configs and 9 part show configs were re-rendered and inspected, plus 30-odd extra parameter sets built for range, coupling and instance-name checks.
 
 Files:
-- /Users/antony/projects/modular-vehicles/mvk/parts/loco.py
-- /Users/antony/projects/modular-vehicles/mvk/vehicles/rail.py
+- mvk/parts/loco.py
+- mvk/vehicles/rail.py
 
 ## WHAT CHANGED vs THE REVIEW
 - **V.Wagon.Ore (blocker): fixed.** New part `P.Body.Gondola.Rail` (in loco.py, the only parts file I own). It is a plain rectangular tub with vertical ends and a trough floor, no bays or end platforms. The default V.Train is now four of these.

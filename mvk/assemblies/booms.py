@@ -6,6 +6,7 @@ from mvk.core import assembly, STD, sock
 from mvk.parts.structures import (boom_lattice, walkway, trolley_crane, spreader_container,
                                   SPREADER_ROPE_X, SPREADER_ROPE_Y)
 from mvk.parts.bulk import conveyor, conveyor_geom, bucket_wheel, bucket_wheel_geom
+from mvk.parts.giants import livery_house
 
 
 def _clamp(v, lo, hi):
@@ -54,6 +55,10 @@ def _conveyor_boom(b, L, bw, h0, h1, side=1, walk_end=None):
         m.beam((x, -w / 2, -h0 / 2 + 0.05), (x, w / 2, -h0 / 2 + 0.05), 0.12, 0.12, up=(1, 0, 0))
     for x in (x0 + 0.03, x1 - 0.03):                    # end rails closing the walkway
         m.handrail([(x, side * (w / 2 + 0.16), zw), (x, side * (w / 2 + 0.89), zw)], post_every=2.0)
+    # trim line along both edges: the bottom chord and the walkway's outer edge
+    ch = _clamp(0.08 * h0, 0.18, 0.40)
+    m.box((L - foot, 0.05, 0.4), at=((L + foot) / 2, -side * (w / 2 + ch / 2 + 0.03), -h0 / 2 + 0.05), mat="trim")
+    m.box((wl, 0.05, 0.35), at=(x0 + wl / 2, side * (w / 2 + 0.95), zw - 0.1), mat="trim")
     b.commit("brackets", m)
     return lat, lat_c, w, zb
 
@@ -79,7 +84,8 @@ def boom_conveyor(b, length=30.0, belt_w=1.4, load=False):
     cv_c = conveyor(length=round(L + 0.45 - x0, 3), belt_w=bw, legs=False, load=load,
                     drive_offset=_drive_offset(bw, w, h0))
     b.add(cv_c, at=(x0, 0, zb), name="conveyor")
-    b.light("tip", "mast", at=(L, 0, -h1 / 2), pitch=-75, cd=25000, range=38, color=(0.90, 0.95, 1.00))
+    b.box("lamp", (0.3, 0.7, 0.14), at=(L, 0, -h0 / 2 - 0.1), mat="lens")
+    b.light("tip", "mast", at=(L, 0, -h0 / 2 - 0.2), pitch=-75, cd=25000, range=38, color=(0.90, 0.95, 1.00))
     hd = sock(cv_c, "head")
     b.socket("foot", at=(0, 0, 0))
     b.socket("tip", at=(x0 + hd.x, 0, zb))
@@ -182,6 +188,7 @@ def boom_bucket_wheel(b, length=25.0, wheel_d=10.0, belt_w=1.4, buckets=None):
     for s in (-1, 1):
         m.beam((pc.x + s * cw * 0.4, w / 2, zhp), (pc.x + s * cw * 0.4, w / 2, pc.z), 0.12, 0.12, up=(1, 0, 0))
     b.commit("head", m)
+    b.box("lamp", (0.14, 0.4, 0.3), at=(xw - 0.55 * d - 0.52, w / 2 + 0.2, zbot - 0.05), mat="lens")
     b.light("wheel", "flood", at=(xw - 0.55 * d - 0.5, w / 2 + 0.2, zbot), pitch=-25, yaw=8, cd=16000, range=round(1.2 * d + 14))
     hd = sock(cv_c, "head")
     b.socket("foot", at=(0, 0, 0))
@@ -215,6 +222,10 @@ def trolley_spreader(b, drop=10.0, length=40, machinery=True, cab_mount=True, fl
     drop = max(3.0, float(drop))
     tr_c = trolley_crane(width=6.0, length=5.0, machinery=machinery, cab_mount=cab_mount, cab_drop=cab_drop)
     b.add(tr_c, name="trolley")
+    if machinery:                           # paintwork on the house (3.4 x 3 x 2.6 on the trolley deck)
+        p = b.buf()
+        livery_house(p, sock(tr_c, "top"), 3.4, 3.0, 2.6)
+        b.commit("livery", p)
     sp_c = spreader_container(length=length, flippers=flippers)
     sp = b.joint("spreader", "up", at=(0, 0, -drop), max=-3.0, rate=2.5)
     b.add(sp_c, rot=(0, 0, 90), name="spreader", parent=sp)

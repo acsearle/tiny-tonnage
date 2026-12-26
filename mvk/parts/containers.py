@@ -169,7 +169,7 @@ def container_tank(b, length=20):
     vl = L - 2 * 0.22
     cyl = vl / 2 - 0.38
     m.lathe([(0, -vl / 2), (r * 0.55, -vl / 2 + 0.07), (r * 0.9, -vl / 2 + 0.22), (r, -cyl), (r, cyl),
-             (r * 0.9, vl / 2 - 0.22), (r * 0.55, vl / 2 - 0.07), (0, vl / 2)], axis='X', at=(0, 0, zc), segs=12)
+             (r * 0.9, vl / 2 - 0.22), (r * 0.55, vl / 2 - 0.07), (0, vl / 2)], axis='X', at=(0, 0, zc), segs=12, mat="white")
     # frame: posts, bottom + top side rails, end rails, end diagonals
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -227,7 +227,7 @@ def container_flatrack(b, length=40):
         m.box((2 * hl, 0.14, dk - 0.02), at=(0, sy * (hw - 0.07), 0.01), origin='b')
         for sx in (-1, 1):                               # fork pockets / gooseneck recess hint
             m.box((0.36, 0.03, 0.14), at=(sx * 1.03, sy * hw, 0.12), origin='b', mat="dark")
-    m.box((2 * hl, 2 * hw - 0.2, 0.2), at=(0, 0, dk - 0.2), origin='b', mat="cargo")      # timber deck
+    m.box((2 * hl, 2 * hw - 0.2, 0.2), at=(0, 0, dk - 0.2), origin='b', mat="timber")      # timber deck
     nx = max(4, int(round(L / 1.2)))
     for i in range(nx + 1):                              # cross members
         x = -hl + 0.1 + (2 * hl - 0.2) * i / nx

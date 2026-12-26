@@ -11,6 +11,8 @@ Each item is rendered to out/previews/<name>.png as a 3x2 sheet:
    right side     | front          | top
 A 1.8 m figure stands at the front-left for scale.  Lines starting 'MVK:' report size, tris, sockets.
 Options: --clay (single colour), --no-human, --out DIR
+   --pose "tilt=40,slew=-90"   move the item's joints first, followers included (mvk/flatten.py); also lists its
+                               joints, checks its rig records, and names the file <name>@<pose>.png
 """
 import sys, os, ast, re, json
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -41,7 +43,7 @@ def main():
     core.discover()
     for where, tb in core.ERRORS:
         print(f"MVK: ERROR {where}\n{tb}")
-    opts = dict(clay=False, human=True, out=os.path.join(ROOT, "out", "previews"), row=None, module=[])
+    opts = dict(clay=False, human=True, out=os.path.join(ROOT, "out", "previews"), row=None, module=[], pose=None)
     names = []
     it = iter(argv)
     for a in it:
@@ -55,6 +57,7 @@ def main():
         elif a == "--clay": opts["clay"] = True
         elif a == "--no-human": opts["human"] = False
         elif a == "--out": opts["out"] = next(it)
+        elif a == "--pose": opts["pose"] = next(it)
         elif a == "--row": opts["row"] = next(it)
         elif a == "--module": opts["module"].append(next(it))
         else: names.append(a)
@@ -79,6 +82,10 @@ def main():
         print("MVK: %s  size L=%.2f W=%.2f H=%.2f  min=(%.2f,%.2f,%.2f) max=(%.2f,%.2f,%.2f)  tris=%d  sockets=%s" % (
             c.name, d.x, d.y, d.z, *mn, *mx, c.get("mvk_tris", 0),
             {k: tuple(round(x, 2) for x in m.translation) for k, m in core.sockets(c).items()}))
+        if opts["pose"] is not None:
+            from mvk import flatten
+            values = {k: float(v) for k, v in (p.split("=") for p in opts["pose"].split(",") if p)}
+            c = flatten.posed(c, values)
         built.append(c)
     if opts["row"]:
         if built:

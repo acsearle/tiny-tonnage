@@ -1,0 +1,4 @@
+[
+  { "id": "tower-crane", "group": "crane", "name": "Tower crane, 40 m", "item": "V.Crane.Tower", "brain": "crane", "paints": ["machine-yellow", "machine-red", "machine-white", "machine-blue"] },
+  { "id": "tower-crane-low", "group": "crane", "name": "Tower crane, 30 m", "item": "V.Crane.Tower(height=30.0,jib=36.0,trolley=20.0,drop=14.0)", "brain": "crane", "paints": ["machine-red", "machine-yellow", "machine-white", "machine-blue"] }
+]

@@ -59,6 +59,15 @@ def _hood(m, x0, x1, half_w, z0, z_top, drop=0.0, ch=0.2, mid=None):
     m.loft([sec(x0, z_top)] + ([sec(*mid)] if mid else []) + [sec(x1, z_top - drop)])
 
 
+def _hood_trim(m, pts, w, half_w=0.0, z=0.0, h=0.0):
+    """Second colour on a hood: an anti-glare panel w wide along its top line pts [(x, z), ...], and a stripe h high at z
+    down both sides (at |y| = half_w)."""
+    for (xa, za), (xb, zb) in zip(pts[:-1], pts[1:]):
+        m.beam((xa, 0, za), (xb, 0, zb), w, 0.05, mat="trim")
+    for sy in (1, -1) if h else ():
+        m.box((abs(pts[0][0] - pts[-1][0]) - 0.06, 0.04, h), at=((pts[0][0] + pts[-1][0]) / 2, sy * half_w, z), mat="trim")
+
+
 def _side_ladder(b, name, x, y, z0, z1, sy):
     """Instance a P.Ladder (no cage, real-size rungs) on a side face: wall plane at |y|, facing outwards
     (sy = +1 left, -1 right), foot at z0, landing at z1.  Its stiles run 1 m past the landing as grab rails."""
@@ -104,7 +113,7 @@ def counterweight_tail(b, length=0.8, width=2.0, height=0.9, lights=True):
     m.cyl(0.05, 0.3 * H, axis='Z', at=(-L / 2 - 0.05, 0, 0.55 * H), mat="metal", segs=6)
     if lights:
         for sy in (1, -1):
-            m.box((0.06, 0.22, 0.2), at=(-L / 2 - 0.01, sy * (W / 2 - c - 0.2), H - 0.22), mat="accent")
+            m.box((0.06, 0.22, 0.2), at=(-L / 2 - 0.01, sy * (W / 2 - c - 0.2), H - 0.22), mat="red")
     b.commit("weight", m)
     b.socket("top", at=(0, 0, H))
     b.socket("front", at=(L / 2, 0, H / 2))
@@ -177,7 +186,7 @@ def frame_articulated_front(b, scale=1.0, axle_x=1.65, tyre_d=EM_D, tyre_w=EM_W,
             xb = xa - 0.62 * k
             zb = R + sqrt(max(0.01, rf * rf - (0.62 * k) ** 2)) - 0.08
             m.beam((xb, sy * 0.4 * s, zb), (xb, sy * (y0 + 0.15), zb), 0.16 * s, 0.10 * s)     # fender bracket
-            m.box((0.10, 0.22, 0.16), at=(pts[-1][0] - 0.02, sy * (y0 + y1) / 2, pts[-1][1] + 0.10), mat="metal")
+            m.box((0.10, 0.22, 0.16), at=(pts[-1][0] - 0.02, sy * (y0 + y1) / 2, pts[-1][1] + 0.10), mat="lens")
             sd = "l" if sy > 0 else "r"
             b.socket("light_" + sd, at=(pts[-1][0], sy * (y0 + y1) / 2, pts[-1][1] + 0.1))
             b.light("head_" + sd, "head", at=(pts[-1][0] + 0.06, sy * (y0 + y1) / 2, pts[-1][1] + 0.1), pitch=-12)
@@ -251,6 +260,7 @@ def frame_articulated_rear(b, scale=1.0, axle_x=1.65, tyre_d=EM_D, tyre_w=EM_W, 
     hh = 0.80 * s
     zt = zu + 1.05 * s
     _hood(m, xh0, xh1, hh, zu, zt, drop=0.14 * s, ch=0.2 * s)
+    _hood_trim(m, [(xh0, zt), (xh1, zt - 0.14 * s)], 0.46 * s, hh, zu + 0.11 * s, 0.14 * s)
     hl = xh0 - xh1
     m.box((0.04, 2 * hh - 0.3 * s, zt - zu - 0.5 * s), at=(xh1 - 0.02, 0, zu + 0.2 * s), origin='b', mat="dark")
     for sy in (1, -1):
@@ -362,6 +372,7 @@ def frame_adt_front(b, axle_x=1.6, nose=3.45, tyre_d=EM_D, tyre_w=EM_W, track=2.
     xm = xh1 - 0.35
     zm = z0h + (z1h - z0h) * (xh0 - xm) / (xh0 - xh1) + 0.04
     _hood(m, xh0, xh1, hh, zc - 0.02, z0h, drop=z0h - z1h + 0.12, ch=ch, mid=(xm, zm))
+    _hood_trim(m, [(xh0, z0h), (xm, zm), (xh1, z1h - 0.12)], 1.0)
     xl0 = xa + R + 0.12 * k
     m.box((xh1 - xl0, 2 * hh, zc - zpad + 0.3), at=((xh1 + xl0) / 2, 0, zpad - 0.3), origin='b')
     m.box((0.04, 1.5, z1h - zc - 0.3), at=(xh1 + 0.02, 0, zc + 0.14), origin='b', mat="dark")          # grille
@@ -373,7 +384,8 @@ def frame_adt_front(b, axle_x=1.6, nose=3.45, tyre_d=EM_D, tyre_w=EM_W, track=2.
         m.extrude([(xl0 - 0.02, zk0 + 0.1), (xl0 - 0.02, zk0 + 0.35), (xl0 + 0.4, zk1), (xf - 0.42, zk1),
                    (xf - 0.3, zk1 - 0.14), (xf - 0.3, zk0 + 0.1)], yb - hh + 0.04, plane='XZ',
                   at=(0, sy * (yb + hh - 0.04) / 2, 0))
-        m.box((0.05, 0.34, 0.16), at=(xf - 0.33, sy * (yb + hh) / 2, zk1 - 0.02), rot=(0, -40, 0), mat="metal")   # headlight
+        m.box((xf - xl0 - 0.8, 0.04, 0.14), at=((xf + xl0) / 2, sy * yb, zk0 + 0.42), mat="trim")
+        m.box((0.05, 0.34, 0.16), at=(xf - 0.33, sy * (yb + hh) / 2, zk1 - 0.02), rot=(0, -40, 0), mat="lens")   # headlight
     m.extrude([(xf - 0.4, -yb), (xf - 0.25, -yb), (xf, -yb + 0.35), (xf, yb - 0.35), (xf - 0.25, yb), (xf - 0.4, yb)], 0.5,
               plane='XY', at=(0, 0, zk0), center=False)
     # fenders over the front tyres
@@ -522,7 +534,7 @@ def frame_surface_miner(b, length=15.0, drum_w=4.2, drum_d=1.8, deck_z=3.8, trac
     # hull: raised ends over the crawlers, deep belly amidships, chamfered bow, bevelled stern
     m.extrude([(xf, zb + 0.6), (xf, deck_z - 0.6), (xf - 0.6, deck_z), (xb, deck_z), (xb, zb + 0.35), (xb + 0.7, zb),
                (-xbel - 0.7, zb), (-xbel, zbel), (xbel, zbel), (xbel + 0.7, zb), (xf - 1.0, zb)], 2 * hw, plane='XZ')
-    m.box((length - 0.5, 2 * hw + 0.1, 0.06), at=(-0.3, 0, deck_z), origin='b', mat="dark")
+    m.box((length - 0.5, 2 * hw + 0.1, 0.06), at=(-0.3, 0, deck_z), origin="b", mat="metal")
     for sy in (1, -1):                              # radiator grilles (rear), belly doors, bow panel
         m.box((2.6, 0.03, 0.8), at=(xb + 2.1, sy * (hw + 0.012), zb + 0.18), origin='b', mat="dark")
         for x in (-0.9, 0.9):
@@ -533,7 +545,7 @@ def frame_surface_miner(b, length=15.0, drum_w=4.2, drum_d=1.8, deck_z=3.8, trac
     side = [(-(R + 0.75), zbel + 0.02), (R + 0.75, zbel + 0.02), (R + 0.45, 0.5), (0.5 * R, 0.32), (-0.5 * R, 0.32),
             (-(R + 0.45), 0.5)]
     for sy in (1, -1):
-        m.extrude(side, 0.12, plane='XZ', at=(0, sy * yh, 0))
+        m.extrude(side, 0.12, plane='XZ', at=(0, sy * yh, 0), mat="trim")
         m.cyl(0.5 * R, 0.3, axis='Y', at=(0, sy * (yh + 0.2), R), mat="metal", segs=12)        # drum drive hub
         m.cyl(0.25 * R, 0.12, axis='Y', at=(0, sy * (yh + 0.4), R), mat="dark", segs=8)
         m.ram((0.9 * R, sy * (yh + 0.1), zbel + 0.45), (0.75 * R, sy * (yh + 0.1), 1.25 * R), r=0.09)   # depth cylinders
@@ -545,7 +557,7 @@ def frame_surface_miner(b, length=15.0, drum_w=4.2, drum_d=1.8, deck_z=3.8, trac
     for sx in (1, -1):
         for sy in (1, -1):
             x, y = sx * track_x, sy * track_y
-            m.cyl(0.36, zs1 - zs0, axis='Z', at=(x, y, (zs0 + zs1) / 2), segs=10)
+            m.cyl(0.36, zs1 - zs0, axis='Z', at=(x, y, (zs0 + zs1) / 2), segs=10, mat="white")
             m.cyl(0.42, 0.1, axis='Z', at=(x, y, zs1), mat="dark", segs=10)
             m.cyl(0.42, 0.12, axis='Z', at=(x, y, zs0 + 0.06), mat="metal", segs=10)
             m.cyl(0.27, zs0 - zc0, axis='Z', at=(x, y, (zs0 + zc0) / 2), mat="metal", segs=10)
@@ -554,10 +566,11 @@ def frame_surface_miner(b, length=15.0, drum_w=4.2, drum_d=1.8, deck_z=3.8, trac
     # front deck: cab plinth (left), tank boxes (right), light bar, handrails round the bow
     xcab, ycab, hpl = xf - 1.7, hw - 0.95, 0.6
     m.box((1.9, 1.6, hpl), at=(xcab, ycab, deck_z), origin='b', taper=(0.97, 0.97))
-    m.box((2.2, 1.6, 1.1), at=(xf - 1.9, -hw + 1.0, deck_z), origin='b', taper=(0.96, 0.94))
+    m.box((2.2, 1.6, 1.1), at=(xf - 1.9, -hw + 1.0, deck_z), origin='b', taper=(0.96, 0.94), mat="white")
+    m.beam((xf - 0.04, 0, deck_z - 0.56), (xf - 0.56, 0, deck_z - 0.04), 2 * hw - 0.3, 0.05, mat="trim")      # bow panel
     m.box((1.2, 1.2, 0.7), at=(xf - 4.9, -hw + 0.8, deck_z), origin='b', mat="metal")
     for sy in (1, -1):
-        m.box((0.06, 0.4, 0.22), at=(xf + 0.03, sy * (hw - 0.6), deck_z - 0.85), mat="metal")
+        m.box((0.06, 0.4, 0.22), at=(xf + 0.03, sy * (hw - 0.6), deck_z - 0.85), mat="lens")
     e = 0.06
     m.handrail([(xf - 2.9, hw - e, deck_z), (xf - 0.6 - e, hw - e, deck_z), (xf - 0.6 - e, -hw + e, deck_z),
                 (xf - 5.6, -hw + e, deck_z)], post_every=1.7)
@@ -655,6 +668,7 @@ def frame_grader(b, scale=1.0, wheelbase=7.0, tandem=1.85, tyre_d=1.6, tyre_w=0.
     xh0, xh1 = xc0 - 0.06, x_tail + 0.25 * s
     hh, zb = 0.68 * s, 1.4 * s
     _hood(m, xh0, xh1, hh, zb, 2.5 * s, drop=0.14 * s, ch=0.18 * s)
+    _hood_trim(m, [(xh0, 2.5 * s), (xh1, 2.36 * s)], 0.4 * s, hh, zb + 0.09 * s, 0.13 * s)
     hl = xh0 - xh1
     m.box((0.04, 2 * hh - 0.25 * s, 0.75 * s), at=(xh1 - 0.02, 0, zb + 0.12 * s), origin='b', mat="dark")
     for sy in (1, -1):
@@ -685,6 +699,7 @@ def frame_grader(b, scale=1.0, wheelbase=7.0, tandem=1.85, tyre_d=1.6, tyre_w=0.
             (wb + 0.5 * s, 1.5 * s), (wb - 0.3 * s, 1.5 * s), (xn1 + 0.1 * s, 2.12 * s), (xn0 + 0.12 * s, 2.05 * s),
             (xa + 0.35 * s, 1.3 * s)]
     m.extrude(neck, 0.42 * s, plane='XZ')
+    m.beam((xn1, 0, 2.34 * s), (wb + 0.45 * s, 0, 1.73 * s), 0.45 * s, 0.15 * s, mat="trim")
     m.box((0.5 * s, 0.9 * s, 0.75 * s), at=(xa - 0.1 * s, 0, 1.25 * s), origin='b')                   # articulation block
     m.box((0.3 * s, 1.9 * s, 0.22 * s), at=(xsd, 0, 2.42 * s))                                        # lift saddle
     for sy in (1, -1):
@@ -699,7 +714,7 @@ def frame_grader(b, scale=1.0, wheelbase=7.0, tandem=1.85, tyre_d=1.6, tyre_w=0.
     m.cyl(0.11 * s, 0.14 * s, axis='Z', at=(wb - 0.35 * s, 0, 1.43 * s), mat="metal", segs=8)          # drawbar ball
     for sy, n in ((1, "l"), (-1, "r")):              # headlights on stalks beside the nose
         m.beam((wb + 0.3 * s, 0, 1.8 * s), (wb + 0.3 * s, sy * 0.5 * s, 1.95 * s), 0.06, 0.06, up=(1, 0, 0))
-        m.box((0.12, 0.26, 0.18), at=(wb + 0.32 * s, sy * 0.5 * s, 2.0 * s), mat="metal")
+        m.box((0.12, 0.26, 0.18), at=(wb + 0.32 * s, sy * 0.5 * s, 2.0 * s), mat="lens")
         b.light("head_" + n, "head", at=(wb + 0.32 * s + 0.1, sy * 0.5 * s, 2.0 * s), pitch=-9)
     b.commit("frame", m)
     tip = _stack(b, xs, -0.32 * s, 2.47 * s, 0.7 * s, scale=s)
@@ -745,7 +760,7 @@ def blade_grader(b, width=4.9, scale=1.0, drawbar=2.72, drop=1.38, angle=25.0, s
             (rc - 0.12 * s, -0.07 * s)]
     m.lathe(ring, axis='Z', at=(-Ld, 0, zc), mat="metal", segs=16, caps=False)
     b.commit("drawbar", m)
-    piv = b.empty("circle", at=(-Ld, 0, zc), rot=(0, 0, angle))
+    piv = b.joint("blade", "yaw", at=(-Ld, 0, zc), rot=(0, 0, angle), min=-45, max=45, rate=15)
     r = 0.5 * s
     zmid = -drop + 0.335 * s - zc                      # in circle space
     cx = 0.42 * s
@@ -766,6 +781,7 @@ def blade_grader(b, width=4.9, scale=1.0, drawbar=2.72, drop=1.38, angle=25.0, s
         g.box((0.12 * s, 0.04, 0.62 * s), at=(cx - r * 0.72, shift + sy * (width / 2 + 0.02), zmid + 0.02 * s), mat="metal")
     g.cyl(0.3 * s, 0.16 * s, axis='Z', at=(0, 0, 0.02 * s), segs=10)
     b.commit("moldboard", g, parent=piv)
+    b.rig(b.empty("tip", at=(outer[0][0], shift, zbot), parent=piv), name="tip")
     b.socket("lift_l", at=(-Ld - 0.05 * s, 0.9 * s, zc + 0.3 * s))
     b.socket("lift_r", at=(-Ld - 0.05 * s, -0.9 * s, zc + 0.3 * s))
     b.socket("circle", at=(-Ld, 0, zc))

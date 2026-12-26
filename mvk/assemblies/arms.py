@@ -12,7 +12,7 @@ from mvk.core import assembly, STD, sock
 from mvk.parts.implements import (
     boom_excavator, stick_excavator, bucket_excavator, boom_shovel, stick_shovel, bucket_shovel,
     boom_material_handler, stick_material_handler, grapple_orange_peel, grapple_clamshell, magnet,
-    bucket_loader, arm_loader, bellcrank_loader, blade_dozer, push_arm_dozer)
+    bucket_loader, arm_loader, bellcrank_loader, blade_dozer, push_arm_dozer, _cylinder, _frame, _pin, _plumb)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -61,24 +61,6 @@ def _ram(m, p0, p1, r, barrel, y=0.0):
     m.tube(_xz(g0, y), _xz(g1, y), r * 1.2, mat="metal")
     for p in (p0, p1):
         m.cyl(r * 1.25, r * 1.7, axis='Y', at=_xz(p, y), segs=8, mat="metal")
-
-
-def _cylinder(b, name, p0, p1, r, lengths, on0, on1, ys=(0.0,)):
-    """Hydraulic cylinder as two rigid objects that slide in each other: `<name>_barrel` pinned to object
-    `on0` at p0 and `<name>_rod` pinned to `on1` at p1, each aimed at the other's pin.  `lengths` samples
-    the pin-to-pin distance over the working range; ys = lateral positions (a pair moves as one)."""
-    lo, hi = min(lengths), max(lengths)
-    barrel = 0.90 * lo
-    rod = min(hi - barrel + 0.08 * lo, 0.97 * lo)
-    mb, mr = b.buf(), b.buf()
-    for y in ys:
-        mb.tube((0, y, 0), (barrel, y, 0), r, mat="body")
-        mb.tube((barrel - 0.08, y, 0), (barrel, y, 0), r * 1.2, mat="metal")
-        mr.tube((0, y, 0), (rod, y, 0), r * 0.55, mat="metal")
-        for m in (mb, mr):
-            m.cyl(r * 1.25, r * 1.7, axis='Y', at=(0, y, 0), segs=8, mat="metal")
-    b.aimed(name + "_barrel", mb, _xz(p0), _xz(p1), name + "_rod", parent=on0)
-    b.aimed(name + "_rod", mr, _xz(p1), _xz(p0), name + "_barrel", parent=on1)
 
 
 def _barrel(lengths):
@@ -199,6 +181,7 @@ def arm_face_shovel(b, boom=7.0, stick=4.5, bucket_w=3.5, boom_angle=40.0, stick
     bucket floor relative to the stick (-10 dumped .. 62 rolled back; the floor is level when
     bucket_angle = -(boom_angle + stick_angle)).  Defaults = carry at mid height; show: carry / digging at
     floor level / raised and crowded out to dump.
+    RIG: boom, stick, bucket (the same angles), tip.
     The bucket profile, ears and lugs scale with stick/4.5 so they always fit the stick.
     Extent (default): x -0.58..11.06, y +-2.00, z -1.49..5.14 (dig: x ..12.49, z -3.44..2.00; dump:
     x ..11.66, z ..6.78).
@@ -226,20 +209,27 @@ def arm_face_shovel(b, boom=7.0, stick=4.5, bucket_w=3.5, boom_angle=40.0, stick
         P["tip"] = _add(P["pin"], _rot(_s2(bk, "tip"), K))
         return P
     P = solve(A, As, Ak)
-    bar_boom = _barrel([_len(_sub(solve(a, As, Ak)["boom_lug"], base)) for a in _frange(0, 60, 8)])
-    bar_stick = _barrel([_len(_sub(q["stick_lug"], q["stick_cyl"])) for q in (solve(A, a, Ak) for a in _frange(-130, -60, 8))])
-    bar_bk = _barrel([_len(_sub(q["bk_lug"], q["bk_cyl"])) for q in (solve(A, As, a) for a in _frange(-10, 62, 8))])
+    len_boom = [_len(_sub(solve(a, As, Ak)["boom_lug"], base)) for a in _frange(0, 60, 8)]
+    len_stick = [_len(_sub(q["stick_lug"], q["stick_cyl"])) for q in (solve(A, a, Ak) for a in _frange(-130, -60, 8))]
+    len_bk = [_len(_sub(q["bk_lug"], q["bk_cyl"])) for q in (solve(A, As, a) for a in _frange(-10, 62, 8))]
 
-    b.add(bm, rot=(0, -A, 0), name="boom")
-    b.add(st, at=_xz(P["piv"]), rot=(0, -(A + As), 0), name="stick")
-    b.add(bk, at=_xz(P["pin"]), rot=(0, -(A + As + Ak), 0), name="bucket")
+    root = _frame(b, "front")
+    ob_boom = b.joint("boom", "pitch", rot=(0, -A, 0), parent=root, min=0, max=60, rate=12)
+    ob_stick = b.joint("stick", "pitch", at=_xz(_s2(bm, "tip")), rot=(0, -As, 0), parent=ob_boom, min=-130, max=-60, rate=18)
+    ob_bucket = b.joint("bucket", "pitch", at=_xz(_s2(st, "tip")), rot=(0, -Ak, 0), parent=ob_stick, min=-10, max=62, rate=30)
+    b.add(bm, name="boom", parent=ob_boom)
+    b.add(st, name="stick", parent=ob_stick)
+    b.add(bk, name="bucket", parent=ob_bucket)
+    _pin(b, "tip", _s2(bk, "tip"), ob_bucket)
     m = b.buf()
     for sy in (-1, 1):
-        _ram(m, base, P["boom_lug"], 0.19 * sb, bar_boom, y=sy * 0.95 * sb)
         _base_lug(m, base, sy * 0.95 * sb, 0.19 * sb)
-        _ram(m, P["stick_cyl"], P["stick_lug"], 0.15 * sb, bar_stick, y=sy * 0.40 * sb)
-        _ram(m, P["bk_cyl"], P["bk_lug"], 0.13 * ss, bar_bk, y=sy * 0.76 * ss)
-    b.commit("rams", m)
+    b.commit("ram_lugs", m, parent=root)
+    for name, p0, p1, r, lens, on0, on1, y in (
+            ("ram_boom", base, P["boom_lug"], 0.19 * sb, len_boom, root, ob_boom, 0.95 * sb),
+            ("ram_stick", P["stick_cyl"], P["stick_lug"], 0.15 * sb, len_stick, ob_boom, ob_stick, 0.40 * sb),
+            ("ram_bucket", P["bk_cyl"], P["bk_lug"], 0.13 * ss, len_bk, ob_stick, ob_bucket, 0.76 * ss)):
+        _cylinder(b, name, p0, p1, r, lens, on0, on1, ys=(-y, y))
     b.socket("ram_boom_base", at=_xz(base))
     b.socket("ram_boom_base_l", at=_xz(base, 0.95 * sb))
     b.socket("ram_boom_base_r", at=_xz(base, -0.95 * sb))
@@ -261,6 +251,8 @@ def arm_material_handler(b, boom=8.0, stick=6.0, boom_angle=45.0, stick_angle=-1
     relative to the boom chord (-140 folded in .. -30 stretched out); tool = 'grapple' (orange peel) |
     'clamshell' | 'magnet' | 'none'; opening = tool opening 0..1.  Show: mid reach with grapple / high and
     close with magnet / long low reach with clamshell.
+    RIG: boom, stick (the same angles); the tool hangs plumb by itself (`hang`); grab opens a grapple or
+    clamshell; tip = working point of the tool.
     Extent (default): x -0.30..10.54, y +-1.45, z -1.70..5.94 (magnet pose: x ..6.26, z -0.85..7.33; long
     reach clamshell: x ..13.80, z -1.95..3.64).
     Sockets: "ram_boom_base" frame pin of the boom cylinders, 0.9 m ahead of and 0.7 m below the foot (PAIR at
@@ -282,23 +274,28 @@ def arm_material_handler(b, boom=8.0, stick=6.0, boom_angle=45.0, stick_angle=-1
         P["tip"] = _add(P["piv"], _rot(_s2(st, "tip"), S))
         return P
     P = solve(A, As)
-    bar_boom = _barrel([_len(_sub(solve(a, As)["boom_lug"], base)) for a in _frange(0, 72, 8)])
-    bar_stick = _barrel([_len(_sub(q["stick_lug"], q["stick_cyl"])) for q in (solve(A, a) for a in _frange(-140, -30, 10))])
-    b.add(bm, rot=(0, -A, 0), name="boom")
-    b.add(st, at=_xz(P["piv"]), rot=(0, -(A + As), 0), name="stick")
+    len_boom = [_len(_sub(solve(a, As)["boom_lug"], base)) for a in _frange(0, 72, 8)]
+    len_stick = [_len(_sub(q["stick_lug"], q["stick_cyl"])) for q in (solve(A, a) for a in _frange(-140, -30, 10))]
+    root = _frame(b, "front")
+    ob_boom = b.joint("boom", "pitch", rot=(0, -A, 0), parent=root, min=0, max=72, rate=14)
+    ob_stick = b.joint("stick", "pitch", at=_xz(_s2(bm, "tip")), rot=(0, -As, 0), parent=ob_boom, min=-140, max=-30, rate=20)
+    hang = _plumb(b, "hang", ob_stick, _s2(st, "tip"), root)
+    b.add(bm, name="boom", parent=ob_boom)
+    b.add(st, name="stick", parent=ob_stick)
     m = b.buf()
     for sy in (-1, 1):
-        _ram(m, base, P["boom_lug"], 0.10 * sb, bar_boom, y=sy * 0.42 * sb)
         _base_lug(m, base, sy * 0.42 * sb, 0.10 * sb)
-    _ram(m, P["stick_cyl"], P["stick_lug"], 0.10 * sb, bar_stick)
-    b.commit("rams", m)
+    b.commit("ram_lugs", m, parent=root)
+    _cylinder(b, "ram_boom", base, P["boom_lug"], 0.10 * sb, len_boom, root, ob_boom, ys=(-0.42 * sb, 0.42 * sb))
+    _cylinder(b, "ram_stick", P["stick_cyl"], P["stick_lug"], 0.10 * sb, len_stick, ob_boom, ob_stick)
     grab = P["tip"]
     tc = {'grapple': lambda: grapple_orange_peel(opening=opening), 'clamshell': lambda: grapple_clamshell(opening=opening),
           'magnet': lambda: magnet()}.get(tool)
     if tc is not None:
         t = tc()
-        b.add(t, at=_xz(P["tip"]), name="tool")
+        b.add(t, name="tool", parent=hang)
         grab = _add(P["tip"], _s2(t, "grab"))
+    _pin(b, "tip", _sub(grab, P["tip"]), hang)
     b.socket("ram_boom_base", at=_xz(base))
     b.socket("ram_boom_base_l", at=_xz(base, 0.42 * sb))
     b.socket("ram_boom_base_r", at=_xz(base, -0.42 * sb))
@@ -418,6 +415,7 @@ def blade_dozer_assy(b, width=3.9, height=1.6, lift=0.0, style='SU', arm_length=
     3.1, which matches A.Undercarriage.Dozer's push_arm_l/r sockets at its defaults - pass the real socket
     spacing for other gauges); lift_base_x/_y/_z = position of the lift-cylinder yokes on the tractor's
     radiator guard, relative to the origin (default x = arm_length-1.3, y = +-0.6, z = 1.9).
+    RIG: lift = push arms above horizontal, blade and braces with them; tip = middle of the cutting edge.
     Extent (default): x -0.22..4.04, y +-2.00, z -0.64..2.39 (lift 1: z -0.21..2.28; lift -0.5: x ..4.12,
     z -1.26..2.42); the lift-cylinder barrel tops stay between z 2.28 and 2.42, i.e. ~3.0 m above ground,
     0.1-0.4 m behind the yokes.
@@ -442,26 +440,34 @@ def blade_dozer_assy(b, width=3.9, height=1.6, lift=0.0, style='SU', arm_length=
     dd = [_len(_sub(lug(x, "lift_l"), f_lift)) for x in _frange(-0.5, 1.1, 9)]
     below = max(0.3, min(dd) - 0.16)                    # barrel length from the yoke towards the blade
     barrel = max(below + 0.35, max(dd) - min(dd) + 0.25)
+    rod = max(dd) - below + 0.15
     tip = _rot((L, 0), a)
-    b.add(pa, rot=(0, -a, 0), name="push_arms")
-    b.add(bl, at=_xz(tip), rot=(0, -(a - a0), 0), name="blade")
+    root = _frame(b, "blade_frame")
+    arms = b.joint("lift", "pitch", rot=(0, -a, 0), parent=root, min=round(ang(-0.5), 2), max=round(ang(1.1), 2), rate=7)
+    b.add(pa, parent=arms, name="push_arms")
+    b.add(bl, at=(L, 0, 0), rot=(0, a0, 0), parent=arms, name="blade")
+    _pin(b, "tip", _add((L, 0), _rot((0.5 * height / 1.6, -0.5), -a0)), arms)
+
+    def fixed(p):                                       # point of the blade in the frame of the arms
+        return _rot(p, -a)
+    # trunnion-mounted lift cylinders (a pair)
+    m, mb, mr = b.buf(), b.buf(), b.buf()
+    for sy in (-1, 1):
+        yl = sy * lift_base_y
+        m.cyl(0.15, 0.40, axis='Y', at=_xz(f_lift, yl), segs=10, mat="dark")       # yoke / trunnion
+        mb.tube((below - barrel, yl, 0), (below, yl, 0), 0.095, mat="body")
+        mb.tube((below - 0.08, yl, 0), (below, yl, 0), 0.115, mat="metal")
+        mr.tube((0, yl, 0), (rod, yl, 0), 0.05, mat="metal")
+        mr.cyl(0.09, 0.16, axis='Y', at=(0, yl, 0), segs=8, mat="metal")
+    b.commit("yokes", m, parent=root)
+    p1 = lug(lift, "lift_l")
+    b.aimed("ram_lift_barrel", mb, _xz(f_lift), _xz(p1), "ram_lift_rod", parent=root)
+    b.aimed("ram_lift_rod", mr, _xz(p1), _xz(f_lift), "ram_lift_barrel", parent=arms)
+    # tilt cylinder and brace: rigid with arms and blade
     m = b.buf()
     for sy, side in ((1, "l"), (-1, "r")):
-        # trunnion-mounted lift cylinder
-        p1 = lug(lift, "lift_" + side)
-        d = _sub(p1, f_lift); dl = _len(d) or 1.0
-        u = (d[0] / dl, d[1] / dl)
-        yl = sy * lift_base_y
-        top = (f_lift[0] - u[0] * (barrel - below), f_lift[1] - u[1] * (barrel - below))
-        bot = (f_lift[0] + u[0] * below, f_lift[1] + u[1] * below)
-        m.tube(_xz(top, yl), _xz(bot, yl), 0.095, mat="body")
-        m.tube(_xz((bot[0] - u[0] * 0.08, bot[1] - u[1] * 0.08), yl), _xz(bot, yl), 0.115, mat="metal")
-        m.tube(_xz(bot, yl), _xz(p1, yl), 0.05, mat="metal")
-        m.cyl(0.09, 0.16, axis='Y', at=_xz(p1, yl), segs=8, mat="metal")
-        m.cyl(0.15, 0.40, axis='Y', at=_xz(f_lift, yl), segs=10, mat="dark")       # yoke / trunnion
         v = sock(pa, "brace_" + side)
-        p0 = _rot((v.x, v.z), a)
-        p1 = lug(lift, "tilt_" + side)
+        p0, p1 = (v.x, v.z), fixed(lug(lift, "tilt_" + side))
         y = sy * sp / 2
         if sy < 0:
             _ram(m, p0, p1, 0.075, 0.6 * _len(_sub(p1, p0)), y=y)
@@ -469,7 +475,7 @@ def blade_dozer_assy(b, width=3.9, height=1.6, lift=0.0, style='SU', arm_length=
             m.tube(_xz(p0, y), _xz(p1, y), 0.06, mat="body")
             for p in (p0, p1):
                 m.cyl(0.09, 0.13, axis='Y', at=_xz(p, y), segs=8, mat="metal")
-        b.socket("ram_lift_base_" + side, at=_xz(f_lift, yl))
-    b.commit("rams", m)
+        b.socket("ram_lift_base_" + side, at=_xz(f_lift, sy * lift_base_y))
+    b.commit("braces", m, parent=arms)
     b.socket("blade", at=_xz(tip), rot=(0, -(a - a0), 0))
     b.socket("ground", at=(0, 0, -trunnion_z))

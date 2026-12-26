@@ -1,11 +1,11 @@
 # port_container
 
 REFERENCE: S.Port.Container (revised)
-- Module: /Users/antony/projects/modular-vehicles/mvk/scenarios/port_container.py. I did not change /Users/antony/projects/modular-vehicles/mvk/parts/scenery_port.py.
+- Module: mvk/scenarios/port_container.py. I did not change mvk/parts/scenery_port.py.
 - Footprint: 420 x 260 m (x -210..210, y -130..130, z -19..77.95). Origin is the footprint centre, z=0 at quay/yard ground, water surface at z=-4.5.
 - Triangles: 418,908, under the 450k budget (it was 387k before).
 - Registry name and sockets are unchanged: berth, gate (now at x 181.2), rail_end.
-- Preview: /Users/antony/projects/modular-vehicles/out/previews/S.Port.Container.png. Close-ups and the overlap-check script are in /private/tmp/claude-501/s/575435718679/scratchpad/cu/ and /private/tmp/claude-501/s/575435718679/scratchpad/cu.py.
+- Preview: out/previews/S.Port.Container.png. Close-ups and the overlap-check script are in cu/ and cu.py.
 - I did five look-and-revise rounds: the full sheet twice, plus close-ups of the quay (iso and top), STS 1, the yard from the top, the empties block, the gate and the bow. I also ran an instance bounding-box overlap pass. The reviewer's script read unevaluated world matrices, so I fixed that in my copy. The only overlaps left are intended: cranes straddling stacks or wagons, tractor/trailer coupling, wagon couplers, and the side-lift's forks over the column it is topping.
 
 FIXES (all blockers and majors, most minors)
@@ -64,11 +64,11 @@ UPSTREAM ISSUES
 
 # mine_opencut
 
-S.Mine.OpenCut has been revised. Every major issue from the review is fixed, and most of the minor ones. I checked the changes on the preview sheet and in five sets of close-up renders: dump, BWE, excavator, shovel, sump/pump, both ramps, loader, service bay and go-line. The latest close-ups (iso and top views) are in /private/tmp/claude-501/s/575435718679/scratchpad/z/.
+S.Mine.OpenCut has been revised. Every major issue from the review is fixed, and most of the minor ones. I checked the changes on the preview sheet and in five sets of close-up renders: dump, BWE, excavator, shovel, sump/pump, both ramps, loader, service bay and go-line. The latest close-ups (iso and top views) are in z/.
 
 **Reference**
 - Registry name: S.Mine.OpenCut (unchanged).
-- Modules: /Users/antony/projects/modular-vehicles/mvk/scenarios/mine_opencut.py. Registration is still done from /Users/antony/projects/modular-vehicles/mvk/parts/scenery_mine.py.
+- Modules: mvk/scenarios/mine_opencut.py. Registration is still done from mvk/parts/scenery_mine.py.
 - Footprint: x -190..170, y -150..150, so 360 x 300 m. I trimmed X1 from 190 to 170 to shrink the empty foreground.
 - Origin: centre of the footprint, z=0 on the top bench. The middle bench is at -13, the floor at -26, the rim at +13 and the underside at -30.
 - Size: 224,169 tris; the BWE apex is at 43.6 m.
@@ -145,12 +145,12 @@ S.Port.Bulk is revised. The blocker and both major issues are fixed, and so are 
 **Reference**
 - **Registry name:** S.Port.Bulk (`@scenario("Port.Bulk")`; the name is unchanged).
 - **Files:**
-  - /Users/antony/projects/modular-vehicles/mvk/scenarios/bulk_port.py
-  - /Users/antony/projects/modular-vehicles/mvk/parts/scenery_bulk.py
+  - mvk/scenarios/bulk_port.py
+  - mvk/parts/scenery_bulk.py
 - **Footprint:** 520 x 300 m, x -260..260, y -150..150, height 55.7 m. Origin is at the footprint centre; z=0 is ground and wharf deck level, and the water surface is at z=-4.
 - **Triangles:** 277,734.
-- **Preview:** /Users/antony/projects/modular-vehicles/out/previews/S.Port.Bulk.png
-- **Close-up script:** /private/tmp/claude-501/s/575435718679/scratchpad/cu.py writes its images to /private/tmp/claude-501/s/575435718679/scratchpad/cu/.
+- **Preview:** out/previews/S.Port.Bulk.png
+- **Close-up script:** cu.py writes its images to cu/.
 
 **Vehicles and parameters**
 - **V.ShipLoader**(boom_length=30, luff=8, slew=-90, spout_drop=20), spout over hold 4.
@@ -201,10 +201,10 @@ S.Site.Earthmoving has been revised. All five major review issues and nine of th
 
 REFERENCE
 - Registry name: S.Site.Earthmoving (unchanged)
-- Modules: /Users/antony/projects/modular-vehicles/mvk/scenarios/earthmoving.py and /Users/antony/projects/modular-vehicles/mvk/parts/scenery_site.py
+- Modules: mvk/scenarios/earthmoving.py and mvk/parts/scenery_site.py
 - Footprint: 260 x 180 m, z -2.40..9.82. Origin is the slab centre, z=0 at natural ground.
 - Size: 307,678 tris (budget 450k).
-- Preview: /Users/antony/projects/modular-vehicles/out/previews/S.Site.Earthmoving.png
+- Preview: out/previews/S.Site.Earthmoving.png
 - Zones: zone.ground, zone.highway (sealed road, traffic, boundary fence, topsoil windrows), zone.roads (new: all unsealed tracks and spurs), zone.cut, zone.embankment (now includes the abutment), zone.ready_line, zone.lot, zone.stockpile, zone.trench, zone.compound, zone.laydown.
 
 FIXES

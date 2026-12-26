@@ -1,0 +1,16 @@
+[
+  {"id": "haul-240", "group": "mining", "name": "Haul truck, 240 t", "item": "V.HaulTruck(load=1)", "brain": "haul", "speed": 11, "radius": 15, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-blue"]},
+  {"id": "haul-240-empty", "group": "mining", "name": "Haul truck, 240 t, empty", "item": "V.HaulTruck", "brain": "haul", "speed": 13, "radius": 15, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-blue"]},
+  {"id": "haul-100", "group": "mining", "name": "Haul truck, 100 t", "item": "V.HaulTruck(size=777,load=1)", "brain": "haul", "speed": 12, "radius": 12, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-green"]},
+  {"id": "haul-100-empty", "group": "mining", "name": "Haul truck, 100 t, empty", "item": "V.HaulTruck(size=777)", "brain": "haul", "speed": 14, "radius": 12, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-green"]},
+  {"id": "shovel-rope", "group": "mining", "name": "Rope shovel", "item": "V.Shovel.Rope(stairs=up)", "brain": "digger", "speed": 0.4, "radius": 12, "paints": ["machine-white", "machine-red", "machine-yellow", "machine-blue"]},
+  {"id": "shovel-hydraulic", "group": "mining", "name": "Hydraulic face shovel", "item": "V.Shovel.Hydraulic(stairs=up)", "brain": "digger", "speed": 0.6, "radius": 9, "paints": ["machine-orange", "machine-yellow", "machine-red", "machine-white"]},
+  {"id": "excavator-mining", "group": "mining", "name": "Mining excavator", "item": "V.Excavator.Mining(stairs=up)", "brain": "digger", "speed": 0.6, "radius": 9, "paints": ["machine-orange", "machine-yellow", "machine-red", "machine-white"]},
+  {"id": "loader-mining", "group": "mining", "name": "Mining loader, 100 t", "item": "V.Loader.Wheel(size=992,load=1)", "brain": "loader", "speed": 4, "radius": 11, "paints": ["machine-yellow", "machine-white", "machine-orange"]},
+  {"id": "dozer-wheel", "group": "mining", "name": "Wheel dozer", "item": "V.Dozer.Wheel(size=844)", "brain": "dozer", "speed": 3.5, "radius": 8.5, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+  {"id": "grader-mining", "group": "mining", "name": "Mining grader", "item": "V.Grader(size=24)", "brain": "grader", "speed": 3.5, "radius": 13, "paints": ["machine-yellow", "machine-white", "machine-orange"]},
+  {"id": "surface-miner", "group": "mining", "name": "Surface miner", "item": "V.SurfaceMiner(load=1)", "brain": "boom", "speed": 0.4, "radius": 25, "paints": ["machine-white", "machine-yellow", "machine-orange", "machine-blue"]},
+  {"id": "water-cart", "group": "mining", "name": "Mine water truck", "item": "V.HaulTruck(size=777,body=water)", "brain": "haul", "speed": 9, "radius": 12, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-blue"]},
+  {"id": "drill-rig", "group": "mining", "name": "Blast-hole drill", "item": "V.Drill.Blasthole", "brain": "drill", "speed": 0.7, "radius": 6, "paints": ["machine-yellow", "machine-white", "machine-orange", "machine-red"]},
+  {"id": "drill-truck", "group": "mining", "name": "Auger drill truck", "item": "V.Truck.Auger", "brain": "drill", "speed": 9, "radius": 9, "paints": ["truck-yellow", "truck-white", "truck-orange"]}
+]

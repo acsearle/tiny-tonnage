@@ -7,7 +7,8 @@ wagon deck / underframe (z=0 at STD RAIL_DECK_Z) and are <= STD RAIL_W wide.
 """
 from math import sin, cos, tan, pi, radians, sqrt, ceil, hypot
 from mathutils import Vector
-from mvk.core import part, STD
+from mvk.core import part, STD, local_matrix, material, sockets
+from mvk.parts.containers import container_iso, container_tank
 
 RW = STD["ROAD_W"]
 FW = STD["FRAME_W"]
@@ -135,6 +136,108 @@ def _tele_ram(m, p0, p1, r=0.1, closed=None, max_stages=5, mat="metal"):
                mat=mat, segs=8)
 
 
+def _hoist(b, name, base, eye, on, lengths, r=0.12, ys=(0.0,), stages=4):
+    """Rigged multi-stage hoist from `base` (fixed) to `eye` (item space), a pin on the joint `on`: a rigid barrel plus
+    sleeves that are stretched to reach.  lengths = pin distances over the working range."""
+    lo, hi = min(lengths), max(lengths)
+    f0 = 0.92 * lo / hi                                     # what the barrel covers when fully out
+    mb, ms = b.buf(), b.buf()
+    for y in ys:
+        mb.tube((0, y, 0), (0.92 * lo, y, 0), r, segs=8)
+        for k in range(1, stages):
+            f = f0 + (1 - f0) * k / (stages - 1)
+            ms.tube((0, y, 0), (f if k == stages - 1 else min(f, 0.9), y, 0), r * (1.0 - 0.15 * k), segs=8)
+    b.rig(b.empty(name + "_eye", at=local_matrix(on).inverted() @ Vector(eye), parent=on), name=name + "_eye")
+    b.aimed(name + "_barrel", mb, base, eye, name + "_eye")
+    b.aimed(name + "_sleeves", ms, base, eye, name + "_eye", stretch=True)
+
+
+# ----------------------------------------------------------------------------------------------
+# livery: markings in the cab colour.  They are items of their own because the game paints P.Body.* in the scheme's
+# second colour and everything else in the first.
+# ----------------------------------------------------------------------------------------------
+@part("Livery.Side", show=[{}])
+def livery_side(b, length=7.0, height=2.1, band=0.55):
+    """Swoosh for the flat side of a box body: a band along the lower part that sweeps up to the roof at the front, with
+    a pinstripe in 'trim' behind it.  ORIGIN: lower rear corner; it covers x 0..length, z 0..height, faces +Y, 12 mm proud."""
+    m, t = b.buf(), 0.024
+    z0, z1 = 0.28 * height, 0.28 * height + band
+    xk, w = length - 1.0 * height, 0.62 * height
+    m.extrude([(0, z0), (xk + 0.12 * height, z0), (length, height), (length - w, height), (xk - 0.30 * height, z1), (0, z1)],
+              t, plane='XZ')
+    k = 0.72 * height / (0.88 * height)                             # slope of the sweep
+    g = 0.14
+    top = (height - z1) / k
+    m.extrude([(0, z1 + g), (xk - 0.30 * height - 0.10, z1 + g), (length - w - 0.26, height), (length - w - 0.44, height),
+               (xk - 0.30 * height - 0.22, z1 + g + 0.12), (0, z1 + g + 0.12)], t, plane='XZ', mat="trim")
+    b.commit("side", m)
+
+
+@part("Livery.Tank", show=[{}])
+def livery_tank(b, length=6.0, a=1.1, bz=1.1):
+    """Band along both flanks of a 16-sided elliptical barrel (half axes a, bz), with a pinstripe in 'trim' above it.
+    ORIGIN: centre of the barrel."""
+    m = b.buf()
+    c, s = cos(radians(22.5)), sin(radians(22.5))
+    k = 1.024                                                        # just outside the compartment seams
+
+    def at(f):                                                       # point on the facet above / below the widest line
+        return k * a * (1 - abs(f) * (1 - c)), k * bz * s * f
+    for sy in (-1, 1):
+        for f0, f1, mat in ((-0.62, 0.0, "body"), (0.0, 0.42, "body"), (0.60, 0.80, "trim")):
+            (y0, z0), (y1, z1) = at(f0), at(f1)
+            _plate(m, [(-length / 2, sy * y0, z0), (length / 2, sy * y0, z0), (length / 2, sy * y1, z1), (-length / 2, sy * y1, z1)],
+                   0.012, mat=mat)
+    b.commit("bands", m)
+
+
+@part("Livery.Tray", show=[{}])
+def livery_tray(b, length=4.6, width=2.5, height=1.2, rib=0.96):
+    """Marks on a tipping tray: a cap along both top rails and a broad band between the ribs (pitch `rib`).
+    ORIGIN: middle of the tray at the height of its rail tops; z -height is the floor."""
+    m = b.buf()
+    n = max(1, int(round(length / rib)))
+    for sy in (-1, 1):
+        m.box((length + 0.04, 0.14, 0.05), at=(0, sy * (width / 2 - 0.06), -0.015), origin='b')
+        for i in range(n + 1):                                       # flush with the shell, stopped by the ribs
+            x0 = max(-length / 2, -length / 2 + (i - 0.5) * length / n + 0.05)
+            x1 = min(length / 2, -length / 2 + (i + 0.5) * length / n - 0.05)
+            m.box((x1 - x0, 0.03, 0.34 * height), at=((x0 + x1) / 2, sy * (width / 2 - 0.08), -0.62 * height), origin='b')
+    b.commit("marks", m)
+
+
+BOX_TINTS = ("body", "glass", "accent", "cargo", "metal", "dark")    # red, blue, yellow, orange, white, green in the game
+
+
+@part("Container.Painted", show=[dict(tint=1), dict(length=40, tint=2)])
+def container_painted(b, length=20, high_cube=False, style="dry", tint=0):
+    """P.Container.ISO / P.Container.Tank (style 'tank') in one of the six container colours, tint 0..5 = red, blue, yellow,
+    orange, white, green; a tank container has the colour on its frame.  ORIGIN and sockets as there."""
+    src = container_tank(length=length) if style == "tank" else container_iso(length=length, high_cube=high_cube, style=style)
+    swap = {"body": BOX_TINTS[int(tint) % 6], "dark": "roof", "metal": "white", "accent": "roof"}
+    for ob in [o for o in src.objects if o.type == 'MESH']:
+        c = ob.copy()
+        c.name, c.data = f"{b.name}:{ob.name.split(':')[-1]}", ob.data.copy()
+        for k, mt in enumerate(c.data.materials):
+            key = mt.name[4:].lower()
+            c.data.materials[k] = material(swap.get(key, key))
+        if style == "tank":                                              # the vessel (its only round part) is white
+            c.data.materials.append(material("white"))
+            for p in c.data.polygons:
+                if p.use_smooth and p.material_index == 0:
+                    p.material_index = len(c.data.materials) - 1
+        b.coll.objects.link(c)
+    for k, M in sockets(src).items():
+        b.socket(k, at=M.translation, rot=[a * 180 / pi for a in M.to_euler()])
+
+
+def _lamps(m, x, y, z, w=0.34, h=0.11):
+    """Tail-lamp clusters: red with an amber outer end."""
+    for sy in (-1, 1):
+        m.box((0.05, w * 0.68, h), at=(x, sy * (y - w * 0.16), z), origin='b', mat="red")
+        m.box((0.05, w * 0.30, h), at=(x, sy * (y + w * 0.35), z), origin='b', mat="accent")
+
+
 # ----------------------------------------------------------------------------------------------
 # road bodies
 # ----------------------------------------------------------------------------------------------
@@ -176,7 +279,7 @@ def body_box(b, length=7.2, height=2.6, width=RW, reefer=False):
         for fy in (0.28, 0.74):
             m.box((0.05, 0.05, H - zf - 0.14), at=(-L / 2 + 0.026, sy * dw * fy, zf + 0.07), origin='b', mat="metal")
         m.box((0.035, dw * 0.6, 0.07), at=(-L / 2 + 0.02, sy * dw * 0.51, 1.1), mat="metal")      # handle band
-        m.box((0.05, 0.34, 0.11), at=(-L / 2 + 0.026, sy * (W / 2 - 0.3), 0.06), origin='b', mat="dark")   # lights
+    _lamps(m, -L / 2 + 0.005, W / 2 - 0.3, 0.06)
     m.box((0.1, W, 0.2), at=(-L / 2 + 0.06, 0, 0.02), origin='b')          # rear sill / bumper beam
     m.box((0.06, W - 0.24, 0.1), at=(-L / 2 + 0.03, 0, H - 0.13), origin='b')     # door header
     if reefer:
@@ -186,6 +289,9 @@ def body_box(b, length=7.2, height=2.6, width=RW, reefer=False):
         m.box((0.03, 0.7, uh * 0.3), at=(ux + 0.455, -0.4, H - 0.05 - uh), origin='b', mat="metal")         # door
         m.cyl(0.3, 0.04, axis='Z', at=(ux + 0.225, 0.4, H - 0.13), segs=10, mat="dark")                      # fan
     b.commit("box", m)
+    lv = livery_side(length=round(L - 0.3, 2), height=round(H - zf - 0.28, 2), band=round(0.21 * H, 2))
+    for sy in (-1, 1):
+        b.add(lv, at=(-L / 2 + 0.12, sy * W / 2, zf + 0.14), scale=(1, sy, 1), name="livery" + ("_l" if sy > 0 else "_r"))
     b.socket("top", at=(0, 0, H))
     b.socket("front", at=(L / 2, 0, 0))
     b.socket("rear", at=(-L / 2, 0, 0))
@@ -217,14 +323,14 @@ def body_flatbed(b, length=7.2, headboard=True, stakes=False, width=RW, containe
     for i in range(n + 1):
         x = -L / 2 + 0.06 + (L - 0.12) * i / n
         m.box((0.07, W - 0.1, 0.10), at=(x, 0, 0.12), origin='b')
-    m.box((L - 0.1, W - 0.2, 0.06), at=(0, 0, dz - 0.062), origin='b', mat="cargo")
+    m.box((L - 0.1, W - 0.2, 0.06), at=(0, 0, dz - 0.062), origin='b', mat="timber")
     for sy in (-1, 1):
         m.box((L, 0.09, 0.14), at=(0, sy * (W / 2 - 0.085), dz - 0.14), origin='b')              # side rave
         npk = max(2, int(round((L - 0.6) / 0.6)))
         for i in range(npk + 1):                                                                 # stake pockets
             x = -L / 2 + 0.3 + (L - 0.6) * i / npk
             m.box((0.12, 0.04, 0.10), at=(x, sy * (W / 2 - 0.02), dz - 0.13), origin='b', mat="metal")
-        m.box((0.05, 0.3, 0.1), at=(-L / 2 + 0.03, sy * (W / 2 - 0.3), dz - 0.24), origin='b', mat="dark")   # lights
+    _lamps(m, -L / 2 + 0.0, W / 2 - 0.3, dz - 0.20, w=0.36, h=0.12)
     m.box((0.08, W - 0.08, 0.14), at=(L / 2 - 0.04, 0, dz - 0.14), origin='b')
     m.box((0.08, W - 0.08, 0.25), at=(-L / 2 + 0.045, 0, dz - 0.25), origin='b')                 # rear bolster
     if headboard:
@@ -284,13 +390,13 @@ def body_flatbed(b, length=7.2, headboard=True, stakes=False, width=RW, containe
 
 @part("Body.Tank", show=[{}, dict(length=11.0, d=2.5, section="ellipse", compartments=5),
                          dict(length=5.2, d=2.0, compartments=1)])
-def body_tank(b, length=7.0, d=2.2, section="round", compartments=3):
+def body_tank(b, length=7.0, d=2.2, section="round", compartments=3, placards=True):
     """Road tanker barrel (fuel / water / milk): shell with dished ends and compartment seam bands, one manhole
     per compartment inside a spill coaming / catwalk on top with a fold-down handrail on the left, rear access
     ladder, saddles on subframe runners, discharge manifold along the right side, rear pipework / pump cabinet.
     section 'round' (diameter d) | 'ellipse' (d wide x 0.72 d high, low centre of gravity fuel tanker).
     Use length 5-8 for rigid trucks, ~11 for a semi-trailer.
-    A hose-tube carrier runs along the left side below the barrel.
+    A hose-tube carrier runs along the left side below the barrel.  placards = hazard diamonds on flanks and tail.
     ORIGIN: centre of the bottom of the subframe.  EXTENT: x +-length/2, y +-(d/2 + 0.02), z 0..shell top + 0.47
     (handrail; shell top = 0.24 + d, or 0.24 + 0.72 d for 'ellipse'; manhole lids reach shell top + 0.12).
     SOCKETS: top (shell top centre), front, rear, outlet (rear cabinet, right side)."""
@@ -352,7 +458,12 @@ def body_tank(b, length=7.0, d=2.2, section="round", compartments=3):
         x = x0 + (x1 - x0) * (i + 0.5) / nc
         m.tube((x, ym * 0.6, zc - bz * 0.8), (x, ym, zm), 0.05, segs=6)
         m.cyl(0.075, 0.16, axis='Y', at=(x - 0.25, ym - 0.1, zm), segs=6, mat="metal")
+    if placards:
+        m.box((0.02, 0.3, 0.3), at=(-L / 2, 0, 0.25), rot=(45, 0, 0), mat="hivis")
+        for sy in (-1, 1):
+            m.box((0.26, 0.02, 0.26), at=(x0 + 0.2, sy * 0.92, 0.42), rot=(0, 45, 0), mat="hivis")
     b.commit("tank", m)
+    b.add(livery_tank(length=round(x1 - x0 - 0.6, 2), a=round(a, 3), bz=round(bz, 3)), at=((x0 + x1) / 2, 0, zc), name="livery")
     b.socket("top", at=(0, 0, zt))
     b.socket("front", at=(L / 2, 0, 0))
     b.socket("rear", at=(-L / 2, 0, 0))
@@ -370,26 +481,10 @@ def _mix_r(t):
     return p[-1][0]
 
 
-@part("Body.Mixer")
-def body_mixer(b, tilt=13.0):
-    """Concrete transit-mixer body (8-9 m3) for a 6x4 / 8x4 chassis: inclined pear-shaped drum with helical
-    blade seam and roller track ring, front pedestal + gearbox with transverse water tank, rear A-frame with
-    support rollers, charge hopper, discharge collector + chute, access ladder and platform (left rear).
-    tilt = drum axis inclination in degrees (rising to the rear).
-    ORIGIN: bottom centre of the subframe; front of body at +X (behind the cab), discharge at -X.
-    EXTENT: subframe x -2.75..+2.75; the discharge chute (drawn in its transit pose with the extension folded
-    back on top) overhangs the rear to x=-3.47, so OVERALL LENGTH is 6.22 (x -3.47..+2.75); y +-1.2, z 0..2.9.
-    Drum 2.24 m max dia, 4.3 m long, belly 0.1 m above the subframe.
-    SOCKETS: front, rear, chute (tip of discharge chute), hopper (charge hopper mouth), drum_front, drum_mouth."""
-    m = b.buf()
-    xf, zf = 2.0, 1.08
-
-    def W(t, y=0.0, w=0.0):                       # drum-local (along axis, y, radial up) -> body space
-        x, z = _rot_y(t, w, tilt)
-        return (xf + x, y, zf + z)
-    _subframe(m, -2.75, 2.75, h=0.16)
-    for x in (-2.6, -1.2, 0.3, 1.6, 2.6):
-        m.box((0.08, FW, 0.1), at=(x, 0, 0.03), origin='b')
+@part("Drum.Mixer")
+def drum_mixer(b):
+    """Pear-shaped mixer drum with helical blade seam and roller track ring.
+    ORIGIN: centre of the front (closed) end on the drum axis; the drum extends along -X to x = -4.3."""
     d = b.buf()
     d.lathe(_MIX_PROFILE, axis='X', segs=18)
     rt = -3.3
@@ -405,8 +500,34 @@ def body_mixer(b, tilt=13.0):
         r = _mix_r(t) + 0.02
         pts.append(Vector((t, r * cos(ang), r * sin(ang))))
     for p0, p1 in zip(pts[:-1], pts[1:]):
-        d.beam(p0, p1, 0.08, 0.08, up=(0, (p0.y + p1.y), (p0.z + p1.z)))
-    m.merge(d, at=(xf, 0, zf), rot=(0, tilt, 0))
+        d.beam(p0, p1, 0.14, 0.08, mat="trim", up=(0, (p0.y + p1.y), (p0.z + p1.z)))
+    b.commit("drum", d)
+
+
+@part("Body.Mixer")
+def body_mixer(b, tilt=13.0):
+    """Concrete transit-mixer body (8-9 m3) for a 6x4 / 8x4 chassis: inclined pear-shaped drum with helical
+    blade seam and roller track ring, front pedestal + gearbox with transverse water tank, rear A-frame with
+    support rollers, charge hopper, discharge collector + chute, access ladder and platform (left rear).
+    tilt = drum axis inclination in degrees (rising to the rear).
+    ORIGIN: bottom centre of the subframe; front of body at +X (behind the cab), discharge at -X.
+    EXTENT: subframe x -2.75..+2.75; the discharge chute (drawn in its transit pose with the extension folded
+    back on top) overhangs the rear to x=-3.47, so OVERALL LENGTH is 6.22 (x -3.47..+2.75); y +-1.2, z 0..2.9.
+    Drum 2.24 m max dia, 4.3 m long, belly 0.1 m above the subframe.
+    RIG: drum (roll about its inclined axis, no limits).
+    SOCKETS: front, rear, chute (tip of discharge chute), hopper (charge hopper mouth), drum_front, drum_mouth."""
+    m = b.buf()
+    xf, zf = 2.0, 1.08
+
+    def W(t, y=0.0, w=0.0):                       # drum-local (along axis, y, radial up) -> body space
+        x, z = _rot_y(t, w, tilt)
+        return (xf + x, y, zf + z)
+    _subframe(m, -2.75, 2.75, h=0.16)
+    for x in (-2.6, -1.2, 0.3, 1.6, 2.6):
+        m.box((0.08, FW, 0.1), at=(x, 0, 0.03), origin='b')
+    b.add(drum_mixer(), name="drum", parent=b.joint("drum", "roll", at=(xf, 0, zf), rot=(0, tilt, 0), rate=36))
+    rt = -3.3
+    rr = _mix_r(rt)
     # front pedestal, gearbox, water tank
     m.box((0.62, 1.1, zf - 0.16 + 0.12), at=(xf + 0.36, 0, 0.16), origin='b', taper=(0.75, 0.7))
     m.cyl(0.36, 0.5, axis='X', at=W(0.2), rot=(0, tilt, 0), mat="metal", segs=12)
@@ -462,8 +583,11 @@ def body_mixer(b, tilt=13.0):
     b.socket("drum_mouth", at=W(-4.3), rot=(0, tilt, 0))
 
 
+DUMP_TILT = 50.0
+
+
 @part("Body.Dump", show=[{}, dict(tilt=45), dict(length=4.2, height=1.1, canopy=0.0)])
-def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headboard=0.35):
+def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headboard=0.35, load=0.0, tag=""):
     """Road tipper (dump truck) tray: ribbed steel tray with top rails, front wall raised by `headboard` and
     carrying a cab-protector canopy, top-hinged tailgate (hangs plumb when tipped), subframe runners and a
     front-mounted multi-stage telescopic hoist ram in the 0.4 m well ahead of the front wall.
@@ -476,7 +600,8 @@ def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headbo
     full-height cab (+2.05), or canopy=0.
     ORIGIN: centre of the bottom of the subframe.  EXTENT (tilt=0): x -length/2 .. length/2 (+ canopy - 0.4),
     y +-width/2, z 0 .. height + headboard + 0.09 * canopy.
-    Objects: 'subframe' + 'hoist' (static), 'pivot' empty at the hinge carrying 'tray' and 'tailgate'.
+    load (0..1) puts a P.Load.Heap in the tray (only while tilt < 8).
+    RIG: tilt (0..50; hoist and tailgate follow), heap.  tag = suffix of all rig names, for road trains.
     SOCKETS: hinge (static, rear hinge pin), load (tray floor centre, tilts with the tray), top (side top
     centre at tilt 0), front, rear, canopy (canopy tip, underside; tilts; only if canopy > 0)."""
     L, W, H = length, width, height
@@ -491,7 +616,8 @@ def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headbo
         s.box((0.1, FW, 0.1), at=(x, 0, 0.02), origin='b')
     s.cyl(0.07, FW + 0.2, axis='Y', at=(hx, 0, hz), mat="metal", segs=8)
     b.commit("subframe", s)
-    piv = b.empty("pivot", at=(hx, 0, hz), rot=(0, -tilt, 0))
+    tilt = min(max(tilt, 0.0), DUMP_TILT)
+    piv = b.joint("tilt" + tag, "pitch", at=(hx, 0, hz), rot=(0, -tilt, 0), min=0, max=DUMP_TILT, rate=5)
     m = b.buf()
     nr = max(3, int(round(L / 0.95)))
     # ribs / rails add 0.08 outside the shell, so the shell is W - 0.16 wide
@@ -517,6 +643,8 @@ def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headbo
     ax, az = Lt + 0.1, zt + 0.05
     m.box((0.14, 0.3, 0.16), at=(ax - 0.03, 0, az), mat="metal")
     b.commit("tray", m, parent=piv)
+    b.add(livery_tray(length=round(Lt + 0.4, 2), width=round(W, 2), height=round(zt - fz, 2), rib=round((Lt + 0.4) / nr, 3)),
+          at=((Lt - 0.4) / 2, 0, zt), parent=piv, name="livery")
     g = b.buf()
     gh = zt - fz + t
     g.box((0.05, W - 0.18, gh), at=(0, 0, -gh), origin='b')
@@ -524,16 +652,28 @@ def body_dump(b, length=5.5, width=2.4, height=1.4, tilt=0.0, canopy=0.9, headbo
         g.box((0.05, W - 0.18, 0.07), at=(-0.04, 0, z))
     for sy in (-1, 1):
         g.box((0.06, 0.08, gh), at=(-0.035, sy * (W / 2 - 0.14), -gh), origin='b')
-    swing = min(max(tilt, 0.0), 50.0)
-    b.commit("tailgate", g, at=(-0.43, 0, zt - 0.02), rot=(0, swing, 0), parent=piv)
-    # hoist ram (static object, recomputed for the pose)
-    rx, rz = _rot_y(ax, az, -tilt)
-    h = b.buf()
+    # the gate hangs plumb: it points at a pin far below the hinge
+    g0 = (hx - 0.43, 0, hz + zt - 0.02)
+    b.rig(b.empty("gate_plumb" + tag, at=(g0[0], 0, -500)), name="gate_plumb" + tag)
+    x, z = _rot_y(-0.43, zt - 0.02, -tilt)
+    gx = b.buf()
+    gx.merge(g, rot=(0, -90, 0))
+    b.aimed("gate" + tag, gx, (hx + x, 0, hz + z), (g0[0], 0, -500), "gate_plumb" + tag, parent=piv)
     base = (L / 2 - 0.22, 0, 0.12)
-    top = (hx + rx, 0, hz + rz)
-    _tele_ram(h, base, top, r=0.12, closed=hypot(hx + ax - base[0], hz + az - base[2]))
-    h.box((0.2, 0.36, 0.14), at=(base[0], 0, 0.1), mat="metal")
-    b.commit("hoist", h)
+    s = b.buf()
+    s.box((0.2, 0.36, 0.14), at=(base[0], 0, 0.1), mat="metal")
+    b.commit("trunnion", s)
+
+    def eye(a):
+        x, z = _rot_y(ax, az, -a)
+        return Vector((hx + x, 0, hz + z))
+    _hoist(b, "hoist" + tag, base, eye(tilt), piv, [(eye(a) - Vector(base)).length for a in range(0, 51, 5)])
+    if load > 0 and tilt < 8:
+        load = max(0.05, min(1.0, load))
+        rim = (H - 0.27) * (0.35 + 0.55 * load)             # heap skirt top above the floor
+        hp = load_heap(length=round(L - 1.15, 2), width=round(W - 0.3, 2), height=round(0.25 + 0.45 * load, 2),
+                       skirt=round(rim, 2))
+        b.rig(b.add(hp, at=(Lt / 2, 0, fz + rim), name="heap" + tag, parent=piv), name="heap" + tag)
     b.socket("hinge", at=(hx, 0, hz))
     b.socket("load", at=(Lt / 2 - 0.2, 0, fz), parent=piv)
     b.socket("top", at=(0, 0, H))

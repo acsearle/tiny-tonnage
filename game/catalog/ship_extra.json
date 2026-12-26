@@ -1,0 +1,7 @@
+[
+  { "id": "fishing-boat", "group": "ship", "name": "Fishing boat", "item": "V.Boat.Fishing", "on": "water", "brain": "boat", "speed": 5, "radius": 25, "paints": ["ship-blue", "ship-green", "ship-red", "ship-white"] },
+  { "id": "yacht", "group": "ship", "name": "Sailing yacht", "item": "V.Boat.Yacht", "on": "water", "brain": "boat", "speed": 3.5, "radius": 20, "paints": ["ship-white", "ship-blue", "ship-red", "ship-green"] },
+  { "id": "yacht-furled", "group": "ship", "name": "Sailing yacht, sails furled", "item": "V.Boat.Yacht(sails=False)", "on": "water", "brain": "static", "paints": ["ship-blue", "ship-white", "ship-green", "ship-red"] },
+  { "id": "launch", "group": "ship", "name": "Motor launch", "item": "V.Boat.Launch", "on": "water", "brain": "boat", "speed": 7, "radius": 18, "paints": ["ship-white", "ship-blue", "machine-orange", "ship-red"] },
+  { "id": "ferry", "group": "ship", "name": "Car ferry", "item": "V.Boat.Ferry", "on": "water", "brain": "ship", "speed": 5, "radius": 90, "paints": ["ship-blue", "ship-red", "ship-green", "ship-white"] }
+]

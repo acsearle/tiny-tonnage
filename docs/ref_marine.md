@@ -1,4 +1,4 @@
-MARINE FAMILY - compact reference (module `mvk.parts.marine`, file /Users/antony/projects/modular-vehicles/mvk/parts/marine.py)
+MARINE FAMILY - compact reference (module `mvk.parts.marine`, file mvk/parts/marine.py)
 
 All review majors are fixed and most minors; the changes were checked in re-rendered previews and in scratch assemblies of a 180 m geared bulker, a 229 m side-rolling bulker, a 100 m coaster, a 300 m container ship and two tugs. The 33 show configs build without error. Not done: the stowed-jib support is a separate part you must place (not built into the crane), and the empty hold is still a dark floor at deck level (a floor below deck would be hidden by the hull's deck face).
 
@@ -179,12 +179,12 @@ All review majors are fixed and most minors; the changes were checked in re-rend
 - `P.ContainerStack.Bay` has no tier lines inside a single-colour segment. It reads fine at game scale but not close up.
 
 Test renders:
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.Bulker.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.BulkerSR.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.BulkerDavit.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.Coaster.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.CShip.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.Tug.png
-- /private/tmp/claude-501/s/575435718679/scratchpad/mar2/T.Tug22.png
-- The assembly script is /private/tmp/claude-501/s/575435718679/scratchpad/mar2/asm.py.
-- Per-part sheets are in /Users/antony/projects/modular-vehicles/out/previews/.
+- mar2/T.Bulker.png
+- mar2/T.BulkerSR.png
+- mar2/T.BulkerDavit.png
+- mar2/T.Coaster.png
+- mar2/T.CShip.png
+- mar2/T.Tug.png
+- mar2/T.Tug22.png
+- The assembly script is mar2/asm.py.
+- Per-part sheets are in out/previews/.

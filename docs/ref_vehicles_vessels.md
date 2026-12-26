@@ -1,4 +1,4 @@
-VESSELS family – revised. Files: /Users/antony/projects/modular-vehicles/mvk/vehicles/marine.py, /Users/antony/projects/modular-vehicles/mvk/parts/marine_extra.py. All 24 vehicle/assembly show configs and 13 part show configs build and were re-rendered to /Users/antony/projects/modular-vehicles/out/previews/; I looked at the sheets for every vehicle except the feeder, plus the non-default variants listed under "Checked variants" (scratch renders in /private/tmp/claude-501/s/575435718679/scratchpad/pv/).
+VESSELS family – revised. Files: mvk/vehicles/marine.py, mvk/parts/marine_extra.py. All 24 vehicle/assembly show configs and 13 part show configs build and were re-rendered to out/previews/; I looked at the sheets for every vehicle except the feeder, plus the non-default variants listed under "Checked variants" (scratch renders in pv/).
 
 ONE REGISTRY NAME CHANGED: my A.Stack.Container is now **A.Stack.Column**. mvk.vehicles.port registers the same key "A.Stack.Container" (a yard block with different parameters) and, importing later, owned the registry entry; both functions would also have shared cached collection names. Everything else keeps its name.
 

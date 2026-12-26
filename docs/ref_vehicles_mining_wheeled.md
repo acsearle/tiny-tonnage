@@ -1,6 +1,6 @@
 MINING_WHEELED family: review fixes applied. All 14 show configs plus 9 extra configs (default and extreme poses) build without errors and were checked on their sheets; the worst case is 11 424 tris against the 20 000 budget.
 
-Files: /Users/antony/projects/modular-vehicles/mvk/parts/artic.py, /Users/antony/projects/modular-vehicles/mvk/vehicles/mining.py. Sheets are in /Users/antony/projects/modular-vehicles/out/previews/. Registry names are unchanged; one part was added (P.Counterweight.Tail).
+Files: mvk/parts/artic.py, mvk/vehicles/mining.py. Sheets are in out/previews/. Registry names are unchanged; one part was added (P.Counterweight.Tail).
 
 ## What was done against the review
 

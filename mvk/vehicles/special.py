@@ -7,16 +7,18 @@ in TRUCK coordinates (x=0 at the front axle, z=0 ground) under one root empty, w
 vehicle origin is at the middle of the bare truck (or of the whole combination)."""
 from math import radians, sin, cos, hypot
 from mathutils import Vector, Matrix
-from mvk.core import vehicle, STD, sock, sockets, coll_bounds
+from mvk.core import vehicle, STD, sock, sockets, coll_bounds, local_matrix
 from mvk.assemblies.road import truck_cab_chassis, truck_cab
 from mvk.parts.chassis import chassis_trailer_lowbed, landing_gear
 from mvk.parts.wheels import axle_truck
 from mvk.parts.bodies import body_flatbed, body_tank
 from mvk.parts.containers import container_iso
-from mvk.parts.implements import mast_drill, auger
-from mvk.parts.special import outrigger, crane_loader
+from mvk.parts.implements import auger
+from mvk.vehicles.crawler import bulldozer
+from mvk.parts.special import outrigger, crane_loader, mast_auger, _ram
 
 ZT = STD["FRAME_TOP"]
+DOZER = dict(length=3.7, track_h=1.15, track_w=0.56, gauge=1.9, blade_w=2.9, blade_h=1.3, blade='SU', ripper=0, blade_lift=0.4)
 TYRE_R = STD["ROAD_TIRE_D"] / 2
 HALF_W = STD["ROAD_W"] / 2
 
@@ -129,6 +131,8 @@ def truck_auger(b, mast_angle=90.0, depth=-0.3, mast=9.0, auger_d=0.6, auger_len
     auger_len - 1.2); mast = mast height (8 - 12); auger_d (0.4 - 0.8: larger flights would foul the
     mast face, 0.41 m from the tool axis), auger_len (<= 0.7*mast); outriggers = None (auto: down when
     the mast is raised) or 0..1 extension; config '6x4' | '8x4'; steer (front wheels, degrees).
+    RIG: mast (pitch; drives only within the pose, 0..60 stowed, 75..90 raised), drill (up: height of the rotary head on
+    the mast; auger tip depth = auger_len + 0.2 - drill, about), spin (yaw of the auger), tip.
     Sockets: drill (ground point on the auger axis when the mast is vertical), auger_tip, mast_top,
     mast_pivot, deck (free deck centre), hitch, front, rear, cab_roof."""
     if config not in ("6x4", "8x4"):
@@ -164,19 +168,19 @@ def truck_auger(b, mast_angle=90.0, depth=-0.3, mast=9.0, auger_d=0.6, auger_len
     stowed = mast_angle < 10
     hx = auger_len - depth - z_foot + 0.7 * k if raised else 0.5 * mast
     hx = max(1.6 * k, min(0.88 * mast, hx))
-    mastc = mast_drill(height=mast, head=round(hx / mast, 3), section=sw)
-    piv = b.empty("mast_pivot", at=(xp, 0, zp), rot=(0, -mast_angle, 0), parent=t.root)
+    on_rack = stowed and (xb - tail) >= auger_len + 0.5
+    mastc = mast_auger(height=mast, head=round(hx, 2), section=sw, auger_d=auger_d, auger_len=auger_len, tool=not on_rack)
+    lo_a, hi_a = (0, 60) if mast_angle <= 60 else (75, 90)       # past 60 deg the mast also slides down to its foot pad
+    piv = b.joint("mast", "pitch", at=(xp, 0, zp), rot=(0, -mast_angle, 0), parent=t.root, min=min(lo_a, mast_angle), max=hi_a,
+                  rate=4)
     mi = b.add(mastc, at=(-a - slide, 0, e), parent=piv, name="mast")
     Mm = piv.matrix_basis @ mi.matrix_basis                # mast -> truck coordinates
     augc = auger(length=auger_len, d=auger_d)
     y_rack = HALF_W - auger_d / 2 - 0.06
-    on_rack = stowed and (xb - tail) >= auger_len + 0.5
     if on_rack:
         au = t.add(augc, at=(xb - 0.25, y_rack, zd + auger_d / 2 + 0.06), rot=(0, 90, 0), name="auger")
         tip = t.P(au, "tip")
     else:
-        au = b.add(augc, parent=mi, name="auger")
-        au.matrix_basis = sockets(mastc)["tool"]
         tip = (Mm @ sockets(mastc)["tool"] @ sockets(augc)["tip"]).translation
     # mast carrier on the pivot: slide beam under the mast belly, pivot cheeks, raising-cylinder lug
     zb = e - sw / 2 - 0.04                                 # underside of the mast chords
@@ -200,9 +204,11 @@ def truck_auger(b, mast_angle=90.0, depth=-0.3, mast=9.0, auger_d=0.6, auger_len
     # raising cylinder: deck bracket -> lug under the mast carrier
     p0 = (xp + 2.7, 0.0, zd + 0.20)
     p1 = piv.matrix_basis @ Vector(lug)
-    mid = Vector(p0).lerp(p1, 0.55)
-    m.tube(p0, mid, 0.10, segs=6)
-    m.tube(mid, p1, 0.055, segs=6)
+
+    def lug_at(a):
+        return Vector((xp + lug[0] * cos(radians(a)) - lug[2] * sin(radians(a)), 0,
+                       zp + lug[0] * sin(radians(a)) + lug[2] * cos(radians(a))))
+    _ram(b, "ram_mast", p0, p1, 0.10, [(lug_at(a) - Vector(p0)).length for a in range(0, 91, 10)], t.root, piv)
     m.extrude([(p0[0] - 0.28, zd), (p0[0] + 0.28, zd), (p0[0] + 0.08, zd + 0.30), (p0[0] - 0.08, zd + 0.30)], 0.30,
               plane='XZ', mat="metal")
     # mast foot pad on the ground when the mast is up
@@ -266,6 +272,7 @@ def truck_crane(b, pose='stowed', slew=0.0, load=None, reach=8.0, steer=0.0):
     boom through the box - slew within 60 deg of 180 - is replaced by the high 'lift' pose) | 'lifting'
     (the box hangs from the hook on a four-leg sling; forces the 'lift' pose); reach (crane size, 6-12);
     steer (front wheels, degrees).
+    RIG: as P.Crane.Loader (slew, boom, stick, extend .., hoist, tip); cargo (load='lifting': box and sling).
     Sockets: deck (deck-top centre), hook, crane (crane base), hitch, front, rear, cab_roof."""
     if load not in (None, 'container', 'lifting'):
         raise ValueError("Truck.Crane load must be None, 'container' or 'lifting'")
@@ -303,12 +310,15 @@ def truck_crane(b, pose='stowed', slew=0.0, load=None, reach=8.0, steer=0.0):
         box = container_iso(length=20)
         sling = 1.1
         zc = hook.z - sling - STD["CONT_H"]
-        t.add(box, at=(hook.x, hook.y, zc), name="container")
+        hang = b.rig(b.empty("cargo", parent=t.root), name="cargo", mount="hoist")
+        b.add(box, at=(hook.x, hook.y, zc), name="container", parent=hang)
+        sl = b.buf()
         for sx in (1, -1):
             for sy in (1, -1):
-                m.tube((hook.x, hook.y, hook.z + 0.05), (hook.x + sx * (STD["CONT_L20"] / 2 - 0.08),
+                sl.tube((hook.x, hook.y, hook.z + 0.05), (hook.x + sx * (STD["CONT_L20"] / 2 - 0.08),
                                                          hook.y + sy * (STD["CONT_W"] / 2 - 0.08),
                                                          zc + STD["CONT_H"]), 0.022, mat="dark", segs=4)
+        b.commit("sling", sl, parent=hang)
     t.commit("glue", m)
     t.socket("deck", (x_deck0 - deck_len / 2, 0, zd))
     t.socket("crane", (xcr, 0, zo))
@@ -328,6 +338,7 @@ def truck_water(b, length=5.6, d=2.4, cannon=True, cannon_yaw=0.0, spray=False, 
     Overall: 8.6 L x 2.55 W (2.8 mirrors) x 3.0 H at the tank top (handrail 3.46, cannon 3.6, exhaust stack 3.66).
     Params: length, d (tank length and width; the section is d x 0.72 d), cannon, cannon_yaw (degrees,
     + = left), spray (True = the spray fans and the cannon jet are drawn as glass-tinted water), steer.
+    RIG: cannon (yaw), spray (cannon nozzle; the jet leaves along its +X), spray2 (rear bar, likewise).
     Sockets: fill (top fill funnel), spray_bar (centre of the rear spray bar), cannon (nozzle), pump
     (suction coupling on the right), hitch, front, rear, cab_roof."""
     cabk = "cabover"
@@ -335,7 +346,7 @@ def truck_water(b, length=5.6, d=2.4, cannon=True, cannon_yaw=0.0, spray=False, 
     aft = 0.34 * length                                     # bogie centre ahead of the tank's rear end
     t = _Truck(b, config="6x4", cab=cabk, wheelbase=round(-(xb_rel - length) - aft, 3), rear_overhang=round(aft + 0.25, 3),
                steer=steer)
-    tc = body_tank(length=length, d=d, section="ellipse", compartments=1)
+    tc = body_tank(length=length, d=d, section="ellipse", compartments=1, placards=False)
     body = t.S("body")
     ti = t.add(tc, at=(body.x - sock(tc, "front").x, 0, body.z), name="tank")
     top, rear, front = t.P(ti, "top"), t.P(ti, "rear"), t.P(ti, "front")
@@ -369,6 +380,7 @@ def truck_water(b, length=5.6, d=2.4, cannon=True, cannon_yaw=0.0, spray=False, 
     m.cyl(0.34, 0.03, axis='Z', at=(xf, 0, top.z + 0.21), mat="dark", segs=10)
     t.socket("fill", (xf, 0, top.z + 0.23))
     t.socket("spray_bar", (xt - 0.20, 0, zs))
+    b.rig(b.empty("spray2", at=(xt - 0.26, 0, zs), rot=(0, 0, 180), parent=t.root), name="spray2")
     t.socket("pump", (xp, yp - 0.79, zp + 0.14))
     w = b.buf()
     if spray:
@@ -384,21 +396,22 @@ def truck_water(b, length=5.6, d=2.4, cannon=True, cannon_yaw=0.0, spray=False, 
         zc = top.z
         m.cyl(0.10, 0.34, axis='Z', at=(xc, 0, zc + 0.07), mat="metal", segs=8)
         m.box((0.5, 0.5, 0.04), at=(xc, 0, zc - 0.08), origin='b', mat="dark")
-        cy, sy = cos(radians(cannon_yaw)), sin(radians(cannon_yaw))
         el = radians(14)
-        p0 = (xc, 0, zc + 0.28)
-        d1 = (cos(el) * cy, cos(el) * sy, sin(el))
-        p1 = tuple(p0[i] + 1.15 * d1[i] for i in range(3))
-        m.tube(p0, p1, 0.07, mat="accent", segs=8, r2=0.045)
-        m.cyl(0.11, 0.20, axis='Z', at=p0, mat="accent", segs=8)
-        t.socket("cannon", p1)
+        cj = b.joint("cannon", "yaw", at=(xc, 0, zc + 0.28), rot=(0, 0, cannon_yaw), parent=t.root, min=-170, max=170, rate=25)
+        d1, p1 = (cos(el), 0, sin(el)), (1.15 * cos(el), 0, 1.15 * sin(el))
+        c = b.buf()
+        c.tube((0, 0, 0), p1, 0.07, mat="accent", segs=8, r2=0.045)
+        c.cyl(0.11, 0.20, axis='Z', mat="accent", segs=8)
+        b.commit("cannon", c, parent=cj)
+        b.rig(b.empty("spray", at=p1, rot=(0, -14, 0), parent=cj), name="spray")
+        t.socket("cannon", cj.matrix_basis @ Vector(p1))
         if spray:
-            pts = [p1]
-            for q in (2.0, 4.0, 6.0, 8.0, 9.5):
-                pts.append((p1[0] + d1[0] * q, p1[1] + d1[1] * q,
-                            max(0.05, p1[2] + d1[2] * q - 0.062 * q * q)))
+            z0 = zc + 0.28
+            pts = [p1] + [(p1[0] + d1[0] * q, 0, max(0.05 - z0, p1[2] + d1[2] * q - 0.062 * q * q)) for q in (2, 4, 6, 8, 9.5)]
+            jet = b.buf()
             for i, (q0, q1) in enumerate(zip(pts[:-1], pts[1:])):
-                w.tube(q0, q1, 0.04 + 0.025 * i, mat="glass", segs=5, r2=0.04 + 0.025 * (i + 1))
+                jet.tube(q0, q1, 0.04 + 0.025 * i, mat="glass", segs=5, r2=0.04 + 0.025 * (i + 1))
+            b.commit("jet", jet, parent=cj)
     t.commit("glue", m)
     if spray:
         t.commit("water", w)
@@ -406,9 +419,9 @@ def truck_water(b, length=5.6, d=2.4, cannon=True, cannon_yaw=0.0, spray=False, 
 
 
 # ----------------------------------------------------------------------------------------------
-@vehicle("Truck.Lowbed", show=[{}, dict(articulation=25.0, axles=2, length=12.5, well=5.0)])
-def truck_lowbed(b, articulation=0.0, length=14.5, well=5.7, axles=3, sleeper=False, steer=0.0):
-    """Heavy-haul low-loader combination, empty: 6x4 conventional prime mover (A.Truck.CabChassis,
+@vehicle("Truck.Lowbed", show=[{}, dict(load='dozer'), dict(articulation=25.0, axles=2, length=12.5, well=5.0)])
+def truck_lowbed(b, articulation=0.0, length=14.5, well=5.7, axles=3, sleeper=False, steer=0.0, load=None):
+    """Heavy-haul low-loader combination, empty or (load='dozer') with a 20 t bulldozer chained down in the well: 6x4 conventional prime mover (A.Truck.CabChassis,
     tractor=True) coupled at its fifth wheel to a P.Chassis.Trailer.Lowbed on a tri-axle bogie of
     P.Axle.Truck, landing legs raised; headache rack with beacons and a chain box on the tractor (kept
     outside the swing circle of the gooseneck nose), OVERSIZE board on the bumper.
@@ -417,6 +430,7 @@ def truck_lowbed(b, articulation=0.0, length=14.5, well=5.7, axles=3, sleeper=Fa
     Params: articulation (trailer yaw about the kingpin, degrees, clamped to +-75; rotation about +Z:
     + = the trailer tail swings towards -Y, the right-hand side), length / well / axles (trailer, see
     P.Chassis.Trailer.Lowbed), sleeper (sleeper cab), steer (front wheels, degrees).
+    RIG: hitch (yaw of the trailer = articulation), cargo (the load).
     Sockets: load (centre of the well deck top; rotated with the trailer), deck_rear (front of the
     raised rear deck), kingpin, trailer_rear (trailer tail at rear-deck height, pointing back along
     the trailer), front / rear (ends of the STRAIGHT combination on the ground), hitch_front (tractor
@@ -426,16 +440,32 @@ def truck_lowbed(b, articulation=0.0, length=14.5, well=5.7, axles=3, sleeper=Fa
     t = _Truck(b, config="6x4", cab=cabk, tractor=True, steer=steer)
     tr = chassis_trailer_lowbed(length=length, well=well, axles=axles)
     kp = t.S("fifth_wheel")
-    ti = t.add(tr, at=kp, rot=(0, 0, articulation), name="trailer")
-    Mt = ti.matrix_basis
+    hj = b.joint("hitch", "yaw", at=kp, rot=(0, 0, articulation), parent=t.root, min=-75, max=75)
+    b.add(tr, name="trailer", parent=hj)
+    Mt = hj.matrix_basis
     ts = STD["TANDEM_SPACING"]
     n = max(1, int(axles))
     bog = sock(tr, "bogie")
     for i in range(n):
-        ai = t.add(axle_truck(drive=False), name=f"trailer_axle_{i + 1}")
-        ai.matrix_basis = Mt @ Matrix.Translation((bog.x + (i - (n - 1) / 2) * ts, 0, bog.z))
-    lg = t.add(landing_gear(extended=False), name="landing_gear")
-    lg.matrix_basis = Mt @ sockets(tr)["landing"]
+        b.add(axle_truck(drive=False), at=(bog.x + (i - (n - 1) / 2) * ts, 0, bog.z), name=f"trailer_axle_{i + 1}", parent=hj)
+    b.add(landing_gear(extended=False), name="landing_gear", parent=hj).matrix_basis = sockets(tr)["landing"]
+    # trailer dress: timber on the decks, side beams and gooseneck in the cab colour, hazard chevrons at the tail
+    d0, d1, dr = sock(tr, "deck"), sock(tr, "deck_end"), sock(tr, "deck_rear")
+    xt = sock(tr, "rear").x
+    q = b.buf()
+    for x0, x1, z in ((d1.x + 0.12, d0.x - 0.12, d0.z), (xt + 0.1, dr.x - 0.1, dr.z)):
+        for y in (-0.88, -0.44, 0, 0.44, 0.88):
+            q.box((x1 - x0, 0.40, 0.03), at=((x0 + x1) / 2, y, z - 0.005), origin='b', mat="timber")
+    for s in (1, -1):
+        q.box((d0.x - d1.x, 0.02, 0.20), at=((d0.x + d1.x) / 2, s * (HALF_W + 0.005), d0.z - 0.24), origin='b')
+        q.box((dr.x - xt - 0.05, 0.03, 0.22), at=((dr.x + xt) / 2, s * (HALF_W + 0.005), dr.z - 0.23), origin='b')
+        n = int((d0.x - d1.x) / 1.4)
+        for i in range(n):
+            q.box((0.3, 0.02, 0.07), at=(d1.x + (d0.x - d1.x) * (i + 0.5) / n, s * (HALF_W + 0.018), d0.z - 0.17), origin='b', mat="accent")
+        for k in range(3):                                              # red bars on the folded ramp stubs
+            q.box((0.02, 0.5, 0.11), at=(xt + 0.012, s * 0.78, dr.z + 0.06 + k * 0.19), origin='b', mat="red")
+        q.box((2.5, 0.02, 0.24), at=(-1.0, s * 0.59, 0.10), origin='b')
+    b.commit("dress", q, parent=hj)
     # headache rack behind the cab with beacons, oversize board on the bumper
     xb = t.cb - 0.42
     hz = ZT + 1.95
@@ -454,7 +484,14 @@ def truck_lowbed(b, articulation=0.0, length=14.5, well=5.7, axles=3, sleeper=Fa
         m.box((bl, 0.9, 0.45), at=(x1 - bl / 2, 0, ZT), origin='b', mat="metal")
         m.box((bl + 0.03, 0.94, 0.03), at=(x1 - bl / 2, 0, ZT + 0.45), origin='b', mat="body")
     t.commit("glue", m)
-    d0, d1 = sock(tr, "deck"), sock(tr, "deck_end")
+    if load:
+        dz, p = bulldozer(**DOZER), (d0 + d1) / 2
+        b.rig(b.add(dz, at=(p.x - 0.35, 0, p.z), name="load", parent=hj), name="cargo")
+        c = b.buf()
+        for sx in (1, -1):                                                  # chains over the track frames
+            for sy in (1, -1):
+                c.tube((p.x - 0.35 + sx * 1.5, sy * 0.95, p.z + 0.55), (p.x - 0.35 + sx * 2.35, sy * 1.2, p.z), 0.03, mat="metal", segs=4)
+        b.commit("chains", c, parent=hj)
     t.socket("load", Mt @ ((d0 + d1) / 2), rot=(0, 0, articulation))
     t.socket("deck_rear", Mt @ sock(tr, "deck_rear"), rot=(0, 0, articulation))
     t.socket("kingpin", kp)

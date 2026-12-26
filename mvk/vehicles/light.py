@@ -241,6 +241,7 @@ def spmt(b, lines=6, modules=1, layout='side', powerpack=True, powerpacks=1, loa
     'transformer' | 'bridge_beam' | 'module' ('split': 'bridge_beam' | 'column' | 'vessel'),
     load_length (0 = sized to the deck; 'split': 30 m), steer_angle (crab steering of every axle unit,
     degrees), cab (drive cab on the power pack).
+    RIG: cargo (the load).
     Sockets: load (centre of the combined deck top - a load's origin; 'split': midway between the two
     transporters at deck level), front (outer face of the front coupling lugs), rear (same at the rear /
     power-pack end, rotated 180 deg), deck_front, deck_rear (ends of the deck plate), load_top (with a
@@ -332,5 +333,5 @@ def spmt(b, lines=6, modules=1, layout='side', powerpack=True, powerpacks=1, loa
         else:
             c = load_module(length=round(ll or Ld * 1.15, 1), width=round(Wd * 1.2, 1) if wide else 3.6,
                             height=6.0 if wide else 4.2, levels=3 if wide else 2)
-    b.add(c, at=(xo, 0, zd), name="load")
+    b.rig(b.add(c, at=(xo, 0, zd), name="load"), name="cargo")
     b.socket("load_top", at=(xo, 0, zd + sock(c, "top").z))

@@ -10,8 +10,7 @@ from mvk.core import vehicle, STD, sock, sockets, dims
 from mvk.parts.rail import coupler_rail
 from mvk.parts.cabs import cab_loco
 from mvk.parts.chassis import underframe_wagon
-from mvk.parts.containers import container_iso, container_tank
-from mvk.parts.bodies import body_tank_rail, body_hopper_rail, load_heap
+from mvk.parts.bodies import body_tank_rail, body_hopper_rail, load_heap, container_painted
 from mvk.parts.loco import frame_loco, hood_loco, body_gondola_rail, underframe_well, LOCO_PIVOT_Z
 from mvk.assemblies.running_gear import bogie_rail
 from mvk.assemblies.road import load_pipes, load_lumber
@@ -75,6 +74,12 @@ def _under_wagon(b, uf):
     return f
 
 
+def _panel(m, xs, y, z0, z1, rib=0.055):
+    """Bay of a ribbed wagon side between xs, painted in 'trim' on both sides (y = sheet)."""
+    for sy in (1, -1):
+        m.box((xs[1] - xs[0] - 2 * rib, 0.03, z1 - z0), at=((xs[0] + xs[1]) / 2, sy * y, z0), origin='b', mat="trim")
+
+
 # ------------------------------------------------------------------------------------------------
 # locomotives
 # ------------------------------------------------------------------------------------------------
@@ -95,7 +100,50 @@ def _loco(b, length, bog, deck_z, width=3.1, plough=True, tank=True):
     return fr, f
 
 
+def _exhaust(b, L, H, x, z, blister=True, flip=False):
+    """Rig point 'smoke' over the stack of a long P.Hood.Loco of length L, height H standing at (x, z)."""
+    lr, la = min(3.4, max(1.5, 0.22 * L)), min(2.0, max(0.9, 0.13 * L))
+    lb = min(1.8, max(1.0, 0.12 * L)) + 0.09 if blister else 0.0
+    x0, x1 = -L / 2 + lr + 0.12, L / 2 - la - lb - 0.08
+    xs = x0 + 0.4 * (x1 - x0)
+    b.rig(b.empty("smoke", at=(x + (-xs if flip else xs), 0, z + H + 0.4)), name="smoke", rate=0.6)
+
+
 _HOOD_H = 2.65          # default long-hood height of P.Hood.Loco
+STRIPE = (0.60, 0.98)   # livery band above the walkway: below the cab windows, clear of the doors' top edges
+
+
+def _stripe(m, x0, x1, y, z, slash=0):
+    """Livery band in 'trim' on both sides at half width y, from x0 to x1; slash = +-1 ends it in a rising sweep at x1 / x0."""
+    z0, z1 = z + STRIPE[0], z + STRIPE[1]
+    for sy in (1, -1):
+        m.box((x1 - x0, 0.03, z1 - z0), at=((x0 + x1) / 2, sy * y, z0), origin='b', mat="trim")
+        if slash:
+            xe = x1 if slash > 0 else x0
+            for k in (0, 1):                                        # two slanted bars behind the band
+                a = xe - slash * (0.55 + 0.75 * k)
+                m.extrude([(a, z1), (a - slash * 0.42, z1), (a - slash * 0.95, z1 + 0.55), (a - slash * 0.53, z1 + 0.55)], 0.03,
+                          plane='XZ', at=(0, sy * y, 0), mat="trim")
+
+
+def _pilots(m, fr, W, z0=0.66):
+    """Hazard chevrons on the end plates of a loco frame, a reflective line along the sills."""
+    dz, hx = sock(fr, "deck").z, sock(fr, "deck_front").x
+    for s in (1, -1):
+        for sy in (1, -1):
+            for k in range(3):
+                y = 0.50 + 0.36 * k
+                q = [(y, z0), (y + 0.18, z0), (min(y + 0.42, W / 2 - 0.02), z0 + 0.36), (y + 0.24, z0 + 0.36)]
+                m.extrude([(sy * u, v) for u, v in q], 0.03, plane='YZ', at=(s * hx, 0, 0), mat="trim")
+        m.box((2 * hx - 1.6, 0.02, 0.10), at=(0, s * (W / 2 + 0.003), dz - 0.24), origin='b', mat="trim")
+
+
+def _patches(m, x0, x1, y, z, pitch=1.5, w=0.35):
+    """Yellow reflector patches along a wagon's sill."""
+    n = max(2, int(round((x1 - x0) / pitch)))
+    for sy in (1, -1):
+        for i in range(n):
+            m.box((w, 0.02, 0.09), at=(x0 + (x1 - x0) * (i + 0.5) / n, sy * y, z), mat="accent")
 
 
 @vehicle("Loco.Diesel", show=[{}])
@@ -137,6 +185,17 @@ def loco_diesel(b, length=22.3, cab_height=2.75, hood_height=_HOOD_H):
     hood = hood_loco(style='long', length=hood_l, deck_w=W,
                      height=None if abs(hood_height - _HOOD_H) < 1e-6 else hood_height)
     b.add(hood, at=(x - hood_l / 2, 0, dz), name="hood")
+    _exhaust(b, hood_l, hood_height, x - hood_l / 2, dz)
+    m = b.buf()                                                     # livery: a band from the nose to the radiator
+    _pilots(m, fr, W)
+    xn, la, lr = xf - plat, min(2.0, max(0.9, 0.13 * hood_l)), min(3.4, max(1.5, 0.22 * hood_l))
+    _stripe(m, xn - nose_l + 0.02, xn, 1.25, dz)
+    for sy in (1, -1):
+        m.box((0.03, 0.88, STRIPE[1] - STRIPE[0]), at=(xn, sy * 0.81, dz + STRIPE[0]), origin='b', mat="trim")
+    _stripe(m, x + 0.02, x + cab_l - 0.02, 1.47, dz)
+    _stripe(m, x - la, x, 1.17, dz)
+    _stripe(m, x - hood_l + lr + 0.05, x - la, 1.05, dz, slash=-1)
+    b.commit("livery", m)
     b.socket("hood_top", at=(x - hood_l / 2, 0, dz + hood_height))
     b.socket("deck", at=(0, 0, dz))
 
@@ -171,6 +230,7 @@ def loco_shunter(b, length=14.0, cab='end'):
         hood_l = round((xf - plat) - (xc + cab_l / 2), 2)
         hood = hood_loco(length=hood_l, height=2.15, width=1.9, deck_w=W, blister=False, wings=False)
         b.add(hood, at=(xf - plat - hood_l / 2, 0, dz), rot=(0, 0, 180), name="hood")
+        _exhaust(b, hood_l, 2.15, xf - plat - hood_l / 2, dz, blister=False, flip=True)
     else:
         hood_h = 1.85
         span = (xf - plat) - (xr + plat) - cab_l
@@ -179,9 +239,20 @@ def loco_shunter(b, length=14.0, cab='end'):
         xc = xf - plat - l1 - cab_l / 2
         hood = hood_loco(length=l1, height=hood_h, width=1.9, deck_w=W, blister=False, wings=False)
         b.add(hood, at=(xf - plat - l1 / 2, 0, dz), rot=(0, 0, 180), name="hood")
+        _exhaust(b, l1, hood_h, xf - plat - l1 / 2, dz, blister=False, flip=True)
         rear = hood_loco(style='short', length=l2, height=hood_h - 0.3, width=1.9, deck_w=W)
         b.add(rear, at=(xr + plat + l2 / 2, 0, dz), rot=(0, 0, 180), name="hood_rear")
     b.add(cabc, at=(xc, 0, dz), name="cab")
+    m = b.buf()
+    _pilots(m, fr, W, 0.55)
+    _stripe(m, xc - cab_l / 2 + 0.02, xc + cab_l / 2 - 0.02, 1.42, dz)
+    lh = hood_l if cab == 'end' else l1
+    la, lr, x0 = min(2.0, max(0.9, 0.13 * lh)), min(3.4, max(1.5, 0.22 * lh)), xc + cab_l / 2
+    _stripe(m, x0, x0 + la, 1.07, dz)
+    _stripe(m, x0 + la, x0 + lh - lr - 0.05, 0.95, dz, slash=1)
+    if cab == 'centre':
+        _stripe(m, xr + plat, xr + plat + l2, 0.95, dz)
+    b.commit("livery", m)
     b.socket("cab_roof", at=(xc, 0, dz + cab_h))
     b.socket("deck", at=(0, 0, dz))
 
@@ -207,6 +278,17 @@ def wagon_flat(b, length=14.0, load=None):
     f = _under_wagon(b, uf)
     d = sock(uf, "deck")
     top = d
+    m = b.buf()                                                     # plank deck, painted side sills and headstocks
+    hw, hl = 1.35, length / 2
+    n = 6
+    for i in range(n):
+        m.box((length - 0.3, (2 * hw - 0.3) / n - 0.04, 0.03), at=(0, (i - (n - 1) / 2) * (2 * hw - 0.3) / n, d.z - 0.005), origin='b', mat="timber")
+    for s in (1, -1):
+        m.box((length, 0.03, 0.24), at=(0, s * (hw + 0.005), d.z - 0.25), origin='b')
+        for sy in (1, -1):
+            m.box((0.03, 0.95, 0.24), at=(s * (hl + 0.005), sy * 0.86, d.z - 0.25), origin='b')
+    _patches(m, -hl, hl, hw + 0.016, d.z - 0.13, 2.4)
+    b.commit("dress", m)
     if load:
         ll = float(int(sock(uf, "deck_front").x - sock(uf, "deck_rear").x - 1.2 + 1e-6))     # whole metres
         c = load_pipes(length=min(ll, 12.0)) if load == 'pipes' else load_lumber(length=ll)
@@ -219,14 +301,14 @@ def wagon_flat(b, length=14.0, load=None):
 
 
 @vehicle("Wagon.Container", show=[{}, dict(load='20+20'), dict(load='2x40')])
-def wagon_container(b, load='40'):
+def wagon_container(b, load='40', tint=0):
     """Intermodal container wagon.
     load '40' | '40hc' | '20+20' | '20' | 'tanks' (two 20 ft tank containers) | None (empty): skeletal
          spine wagon (P.Underframe.Wagon 'spine', 14.0 m, container seat 1.10 above rail);
     load '2x40' | 'well' (empty): stand-alone 40 ft double-stack WELL wagon (P.Underframe.Well, 18.4 m
          over headstocks, 3.0 m end platforms, well floor 0.33 above rail) with a 40 ft box in the well
-         and a 40 ft high-cube reefer stacked on its 'top' socket.
-    Containers are P.Container.ISO / P.Container.Tank; doors towards the rear.
+         and a 40 ft high-cube stacked on its 'top' socket.
+    Containers are P.Container.Painted, doors towards the rear; tint = colour 0..5 of the first one, a second gets another.
     ORIGIN: top of rail, wagon centre.
     Size: spine 14.0 over headstocks (15.1 over coupler faces), 2.44 wide, 3.69 high with a standard
     box; well 18.4 (19.5 over coupler faces, as the real 64 ft car), 3.1 wide, 5.82 high double-stacked.
@@ -239,24 +321,42 @@ def wagon_container(b, load='40'):
     f = _under_wagon(b, uf)
     d = sock(uf, "deck")
     top = d.z
+    m = b.buf()                                                     # sills / spine in the wagon's own colour
+    if load in ('2x40', 'well'):
+        hx, hw, zt = 9.2, 1.55, DZ
+        for s in (1, -1):
+            m.box((2 * hx - 0.02, 0.02, 0.27), at=(0, s * (hw + 0.003), zt - 0.32), origin='b')
+            for sy in (1, -1):
+                m.box((0.02, 1.1, 0.27), at=(s * (hx + 0.003), sy * 0.95, zt - 0.32), origin='b')
+        _patches(m, -hx, hx, hw + 0.012, zt - 0.18, 2.4)
+    else:
+        hx = 7.0
+        for s in (1, -1):
+            m.box((6.2, 0.03, 0.36), at=(0, s * 0.33, 0.52), origin='b')
+            m.box((1.3, 2.2, 0.015), at=(s * (hx - 0.66), 0, DZ - 0.10), origin='b') if load is None else None
+            for sy in (1, -1):
+                m.box((0.02, 0.85, 0.27), at=(s * (hx + 0.005), sy * 0.72, 0.72), origin='b')
+                m.box((0.12, 0.02, 0.27), at=(s * (hx - 0.07), sy * 1.155, 0.72), origin='b', mat="accent")
+        _patches(m, -3.0, 3.0, 0.35, 0.70, 2.0)
+    b.commit("dress", m)
     if load in ('40', '40hc'):
-        c = container_iso(length=40, high_cube=load == '40hc')
+        c = container_painted(length=40, high_cube=load == '40hc', tint=tint)
         b.attach(c, to=f, socket="deck", name="container")
         top += sock(c, "top").z
     elif load == '20':
-        c = container_iso(length=20)
+        c = container_painted(tint=tint)
         b.attach(c, to=f, socket="deck", name="container")
         top += sock(c, "top").z
     elif load in ('20+20', 'tanks'):
-        c1 = container_tank(length=20) if load == 'tanks' else container_iso(length=20)
-        c2 = container_tank(length=20) if load == 'tanks' else container_iso(length=20, style='open_top')
+        st = 'tank' if load == 'tanks' else 'dry'
+        c1, c2 = container_painted(tint=tint, style=st), container_painted(tint=(tint + 2) % 6, style=st)
         # 20 ft boxes butt against the ends of the 40 ft seat plane (76 mm ISO gap in the middle)
         b.attach(c1, to=f, socket="deck_front", child_socket="front", name="container_f")
         b.attach(c2, to=f, socket="deck_rear", child_socket="rear", name="container_r")
         top += sock(c1, "top").z
     elif load == '2x40':
-        c1 = container_iso(length=40)
-        c2 = container_iso(length=40, high_cube=True, style='reefer')
+        c1 = container_painted(length=40, tint=tint)
+        c2 = container_painted(length=40, high_cube=True, tint=(tint + 2) % 6)
         lo = b.attach(c1, to=f, socket="deck", name="container_lower")
         b.attach(c2, to=lo, socket="top", name="container_upper")
         top += sock(c1, "top").z + sock(c2, "top").z
@@ -275,6 +375,14 @@ def wagon_tank(b, length=13.0, d=2.9):
     (bottom discharge valve)."""
     body = body_tank_rail(length=length, d=d)
     _body_wagon(b, body)
+    r = min(d, 2.9) / 2
+    m, zc = b.buf(), DZ + 0.08 + r
+    for x in (-0.31 * length, 0.31 * length):                       # painted belts, hazard diamonds, sill reflectors
+        m.cyl(r + 0.012, 0.9, axis='X', at=(x, 0, zc), segs=18, mat="trim")
+    for s in (1, -1):
+        m.box((0.34, 0.03, 0.34), at=(s * 0.16 * length, s * (r + 0.01), zc), rot=(0, 45, 0), mat="hivis")
+        m.box((0.34, 0.03, 0.34), at=(-s * 0.16 * length, s * (r + 0.01), zc), rot=(0, 45, 0), mat="hivis")
+    b.commit("marks", m)
     for s in ("top", "outlet"):
         p = sock(body, s)
         b.socket(s, at=(p.x, p.y, p.z + DZ))
@@ -307,6 +415,12 @@ def wagon_hopper(b, covered=False, load=True, length=12.5, height=2.7):
     body = body_hopper_rail(length=length, height=height, covered=covered)
     L, W, H = dims(body)
     _bulk(b, body, (L - 1.2, W - 0.3, 0.75) if load and not covered else None)
+    m, xt = b.buf(), length / 2 - 0.2                               # band along the top of the sides, reflectors on the sills
+    n = max(4, int(round(2 * xt / 0.95)))
+    for i in range(n):
+        _panel(m, (-xt + 2 * xt * i / n, -xt + 2 * xt * (i + 1) / n), W / 2 - 0.035, DZ + height - 0.62, DZ + height - 0.20)
+    _patches(m, -length / 2, length / 2, W / 2 + 0.005, DZ - 0.02)
+    b.commit("marks", m)
 
 
 @vehicle("Wagon.Ore", show=[{}, dict(load=False)])
@@ -323,6 +437,15 @@ def wagon_ore(b, load=True):
     body = body_gondola_rail()
     L, W, H = dims(body)
     _bulk(b, body, (L - 0.8, W - 0.3, 0.7) if load else None)
+    m, hw, xe = b.buf(), W / 2, 4.4                                 # one end painted: it shows where the rotary coupler is
+    n = max(5, int(round(2 * xe / 1.25)))
+    p = [-xe + 0.06 + (2 * xe - 0.12) * i / n for i in range(n + 1)]
+    _panel(m, (p[-2], p[-1]), hw - 0.075, DZ + 0.02, DZ + 2.43, 0.06)
+    for y0, y1 in ((-hw + 0.09, -0.69), (-0.55, 0.55), (0.69, hw - 0.09)):
+        for z0, z1 in ((0.05, 1.11), (1.23, 2.43)):
+            m.box((0.03, y1 - y0, z1 - z0), at=(xe, (y0 + y1) / 2, DZ + z0), origin='b', mat="trim")
+    _patches(m, -4.6, 4.6, hw + 0.005, DZ - 0.15)
+    b.commit("marks", m)
 
 
 # ------------------------------------------------------------------------------------------------

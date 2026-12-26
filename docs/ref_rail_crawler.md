@@ -1,9 +1,9 @@
 RAIL_CRAWLER family reference (after review fixes). All three modules build clean; every show config plus 12 extra configs was rendered and inspected.
 
 Files:
-- /Users/antony/projects/modular-vehicles/mvk/parts/rail.py
-- /Users/antony/projects/modular-vehicles/mvk/parts/crawler.py
-- /Users/antony/projects/modular-vehicles/mvk/assemblies/running_gear.py
+- mvk/parts/rail.py
+- mvk/parts/crawler.py
+- mvk/assemblies/running_gear.py
 
 ## CHANGES THAT AFFECT VEHICLE AUTHORS (read first)
 - **Loco bogie pivot moved**: loco-style `pivot` z is now **1.21** (was 1.09). Loco bogies now carry **1.07 m wheels** (axle z 0.535). Freight bogie unchanged (pivot 0.74). Always read it with `sock(bogie, "pivot")`.

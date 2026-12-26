@@ -1,0 +1,12 @@
+[
+{"id": "excavator-35t", "group": "earth", "name": "Excavator, 35 t", "item": "V.Excavator.Tracked", "brain": "digger", "speed": 1.4, "radius": 4, "paints": ["machine-yellow", "machine-orange", "machine-blue", "machine-green"]},
+{"id": "dumper", "group": "earth", "name": "Articulated dumper", "item": "V.DumpTruck.Articulated(load=1)", "brain": "haul", "speed": 11, "radius": 9, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "dumper-empty", "group": "earth", "name": "Articulated dumper, empty", "item": "V.DumpTruck.Articulated", "brain": "haul", "speed": 12, "radius": 9, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "loader-medium", "group": "earth", "name": "Wheel loader, 23 t", "item": "V.Loader.Wheel(size=966,load=1)", "brain": "loader", "speed": 4, "radius": 6.5, "paints": ["machine-yellow", "machine-orange", "machine-green", "machine-blue", "machine-white"]},
+{"id": "loader-large", "group": "earth", "name": "Wheel loader, 50 t", "item": "V.Loader.Wheel(size=988,load=1)", "brain": "loader", "speed": 4, "radius": 8.5, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "dozer-small", "group": "earth", "name": "Bulldozer, 20 t", "item": "V.Bulldozer(length=3.7,track_h=1.15,track_w=0.56,gauge=1.9,blade_w=3.3,blade_h=1.3,blade=SU,ripper=3)", "brain": "dozer", "speed": 1.6, "radius": 3, "paints": ["machine-yellow", "machine-orange", "machine-green", "machine-white"]},
+{"id": "dozer-medium", "group": "earth", "name": "Bulldozer, 40 t", "item": "V.Bulldozer(length=4.4,track_h=1.45,track_w=0.61,gauge=2.2,blade_w=4.1,blade_h=1.7,blade=SU)", "brain": "dozer", "speed": 1.5, "radius": 3.5, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "dozer-large", "group": "earth", "name": "Bulldozer, 70 t", "item": "V.Bulldozer", "brain": "dozer", "speed": 1.4, "radius": 4.5, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "grader", "group": "earth", "name": "Motor grader", "item": "V.Grader", "brain": "grader", "speed": 3, "radius": 9, "paints": ["machine-yellow", "machine-orange", "machine-white"]},
+{"id": "scraper", "group": "earth", "name": "Motor scraper", "item": "V.Scraper", "brain": "grader", "speed": 5, "radius": 10, "paints": ["machine-yellow", "machine-orange", "machine-white"]}
+]

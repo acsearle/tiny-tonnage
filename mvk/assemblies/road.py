@@ -1,7 +1,7 @@
 """Road-truck assemblies: rolling truck chassis, cab-chassis, semi-trailers, converter dolly.
 
 Everything here is built from the P.* kit parts (P.Chassis.Truck, P.Axle.Truck, P.Mudguard.Truck, P.Cab.Truck.*,
-P.Chassis.Trailer.*, P.Body.*, P.Container.*, ... and the road-specific ones in mvk.parts.road: P.Axle.Trailer,
+P.Chassis.Trailer.*, P.Body.*, P.Container.*, ... and the road-specific ones in mvk.parts.road: P.Axle.Semi,
 P.Chassis.Dolly, P.Deflector.Roof, P.Load.Pipes, P.Load.Lumber) plus a little glue geometry.
 
 Origin conventions
@@ -17,15 +17,15 @@ TRAILER_SWING = 2.05 m from its kingpin ahead of it, and nothing on a tractor ab
 than CAB_CLEAR = 2.15 m to its fifth wheel, so any A.Trailer.* can articulate behind any tractor.
 """
 from math import hypot
-from mvk.core import assembly, STD, sock, sockets, dims, coll_bounds, xform
+from mvk.core import assembly, STD, sock, sockets, dims, coll_bounds
 from mvk.parts.chassis import (chassis_truck, fifth_wheel, tank_fuel, box_battery, tank_air, exhaust_stack,
                                underrun_rear, chassis_trailer_skeletal, chassis_trailer_flat, landing_gear)
-from mvk.parts.wheels import axle_truck, mudguard_truck, mudguard_top_z
+from mvk.parts.wheels import axle_truck, axle_semi, mudguard_truck, mudguard_top_z
 from mvk.parts.cabs import cab_truck_conventional, cab_truck_cabover
-from mvk.parts.bodies import body_box, body_tank, body_dump, load_heap
-from mvk.parts.containers import container_iso, container_tank
+from mvk.parts.bodies import body_box, body_tank, body_dump, container_painted
+from mvk.parts.containers import container_iso
 # road-specific parts; load_pipes / load_lumber / chassis_dolly are re-exported for older importers
-from mvk.parts.road import (axle_trailer, chassis_dolly, deflector_roof, load_pipes, load_lumber, lamp_bar)
+from mvk.parts.road import (chassis_dolly, deflector_roof, load_pipes, load_lumber, lamp_bar)
 
 FTOP = STD["FRAME_TOP"]
 FW = STD["FRAME_W"]
@@ -99,8 +99,8 @@ def default_wheelbase(config="6x4", tractor=False, cab="cabover", fifth_wheel_le
 
 
 def trailer_axle(singles=False):
-    """The P.Axle.Trailer collection the trailers / dollies run on: dual pairs, or super-singles."""
-    return axle_trailer(dual=False, w=0.385) if singles else axle_trailer()
+    """The P.Axle.Semi collection the trailers / dollies run on: dual pairs, or super-singles."""
+    return axle_semi(dual=False, w=0.385) if singles else axle_semi()
 
 
 def _bogie_offsets(axles):
@@ -258,7 +258,7 @@ def truck_cab_chassis(b, config="4x2", cab="cabover", wheelbase=0.0, rear_overha
 # semi-trailers
 # ------------------------------------------------------------------------------------------------
 def _running_gear(b, fr, axles=3, singles=False, coupled=True, guards=True, landing=True):
-    """Trailer axles (low-poly P.Axle.Trailer) + mudguards about the frame's 'bogie' socket, landing gear."""
+    """Trailer axles (low-poly P.Axle.Semi) + mudguards about the frame's 'bogie' socket, landing gear."""
     axles = max(1, min(3, int(axles)))
     ax = trailer_axle(singles)
     for i, dx in enumerate(_bogie_offsets(axles)):
@@ -298,9 +298,9 @@ SKELETAL_LOADS = ("none", "40", "40hc", "40reefer", "2x20", "20", "20tank")
 
 @assembly("Trailer.Skeletal", show=[dict(coupled=False), dict(load="2x20", coupled=False),
                                     dict(length=20, load="20tank", coupled=False)])
-def trailer_skeletal(b, length=40, axles=2, load="none", coupled=True):
+def trailer_skeletal(b, length=40, axles=2, load="none", coupled=True, tint=0):
     """Skeletal container-chassis semi-trailer: P.Chassis.Trailer.Skeletal on a tandem / tridem of
-    P.Axle.Trailer + P.LandingGear, optionally carrying P.Container.ISO / P.Container.Tank boxes.
+    P.Axle.Semi + P.LandingGear, optionally carrying P.Container.ISO / P.Container.Tank boxes.
     length 40 (ft): 12.4 m chassis.  A single 40 ft box rides the gooseneck chassis (seat 1.25 m above ground,
     box top 3.84 / 4.15 high-cube); for '2x20' / '20' / '20tank' the straight combo chassis is used (seat
     1.40).  length 20: 6.5 m chassis for one 20 ft box.
@@ -309,7 +309,8 @@ def trailer_skeletal(b, length=40, axles=2, load="none", coupled=True):
     The tandem centre is 2.0 m (tridem 3.2 m) ahead of the frame tail.
     Params: length 40 | 20; axles 2 | 3; load: 'none' | '40' | '40hc' | '40reefer' | '2x20' | '20' (one 20 ft
     at the rear) | '20tank' (one tank container at the rear); coupled (False = landing legs down on the
-    ground, True = retracted).
+    ground, True = retracted); tint (container colour 0..5, see P.Container.Painted; the rear one of two boxes
+    gets the next but one).
     Sockets: kingpin, ground, bogie, rear (frame tail), hitch (underrun bar, 0.85 above ground: towing eye
     of a dolly), deck / deck_rear (front / rear end
     of the container bay at seat height), top (top centre of the load, or the bay centre when empty)."""
@@ -328,17 +329,17 @@ def trailer_skeletal(b, length=40, axles=2, load="none", coupled=True):
     _running_gear(b, fr, axles=axles, coupled=coupled, guards=False)
     top = None
     if load in ("40", "40hc", "40reefer"):
-        c = container_iso(length=40, high_cube=load != "40", style="reefer" if load == "40reefer" else "dry")
+        c = container_painted(length=40, high_cube=load != "40", style="reefer" if load == "40reefer" else "dry", tint=tint)
         # the reefer's machinery face is its +X end: it faces the tractor, as in reality
         i = b.attach(c, to=fr, socket="deck", child_socket="front", name="container")
         top = i.matrix_basis @ sock(c, "top")
     elif load == "2x20":
-        c = container_iso(length=20)
+        c, c2 = container_painted(tint=tint), container_painted(tint=(tint + 2) % 6)
         b.attach(c, to=fr, socket="deck", child_socket="front", name="container_front")
-        b.attach(c, to=fr, socket="deck_rear", child_socket="rear", name="container_rear")
+        b.attach(c2, to=fr, socket="deck_rear", child_socket="rear", name="container_rear")
         top = (sock(ch, "deck") + sock(ch, "deck_rear")) / 2 + sock(c, "top")
     elif load in ("20", "20tank"):
-        c = container_iso(length=20) if load == "20" else container_tank(length=20)
+        c = container_painted(tint=tint, style="tank" if load == "20tank" else "dry")
         i = b.attach(c, to=fr, socket="deck_rear", child_socket="rear", name="container")
         top = i.matrix_basis @ sock(c, "top")
     # mud flaps behind the last axle (container chassis run without full guards)
@@ -454,7 +455,7 @@ def trailer_tank(b, length=11.0, axles=3, d=2.5, section="ellipse", coupled=True
 
 
 @assembly("Trailer.Tipper", show=[dict(coupled=False), dict(tilt=40, load=0.0)])
-def trailer_tipper(b, length=9.2, axles=3, tilt=0.0, load=0.0, coupled=True, singles=False, height=1.7):
+def trailer_tipper(b, length=9.2, axles=3, tilt=0.0, load=0.0, coupled=True, singles=False, height=1.7, tag=""):
     """End-dump (tipper) semi-trailer for aggregates / ore / grain: P.Body.Dump tray with front telescopic hoist
     on a bare P.Chassis.Trailer.Flat(deck=False) frame, tridem / tandem with mudguards, landing gear; optional
     P.Load.Heap in the tray.
@@ -462,35 +463,19 @@ def trailer_tipper(b, length=9.2, axles=3, tilt=0.0, load=0.0, coupled=True, sin
     Extent (tilt 0): x +1.1 .. 1.1-length (underrun bar 0.15 further), y +-1.27, z -1.25 (ground) .. 0.16 + height + 0.05 (about 3.2 m
     above ground).
     Params: length (tray / frame); axles 2 | 3; tilt (tray angle, 0..50 deg); load (0..1 fill of the tray,
-    drawn only while tilt < 8); coupled; singles; height (tray side height above the frame).
+    drawn only while tilt < 8); coupled; singles; height (tray side height above the frame);
+    tag (suffix of the rig names tilt / heap, for combinations with several of these).
     Sockets: kingpin, ground, bogie, rear, hitch, load (tray floor centre; follows the tilt), hinge."""
     ch = chassis_trailer_flat(length=length, deck=False, kingpin_setback=1.1,
                               rear_overhang=min(3.1 if axles >= 3 else 2.4, length * 0.36))
     fr = b.add(ch, name="chassis")
-    body = body_dump(length=length, width=2.5, height=height, tilt=tilt, canopy=0.0, headboard=0.05)
+    body = body_dump(length=length, width=2.5, height=height, tilt=tilt, canopy=0.0, headboard=0.05, load=load,
+                     tag=tag)
     bi = b.attach(body, to=fr, socket="body", child_socket="front", name="body")
     _running_gear(b, fr, axles=axles, singles=singles, coupled=coupled)
-    if load > 0 and tilt < 8:
-        tray_load(b, body, bi, load, length - 0.9, 2.5 - 0.3, height)
     _trailer_sockets(b, ch)
     b.socket("load", at=(bi.matrix_basis @ sockets(body)["load"]).translation)
     b.socket("hinge", at=bi.matrix_basis @ sock(body, "hinge"))
-
-
-def tray_load(b, body, bi, load, tray_l, tray_w, height, name="load"):
-    """Put a P.Load.Heap inside a P.Body.Dump instance `bi` (of collection `body`) in builder b: skirted heap
-    whose rim sits `load` (0..1) of the way up the tray wall, placed in the (tilting) frame of the body's
-    'load' socket.  tray_l / tray_w = inside size of the tray, height = the body's height.  Returns the
-    instance object."""
-    load = max(0.05, min(1.0, load))
-    depth = height - 0.27                       # tray floor -> side top
-    rim = depth * (0.35 + 0.55 * load)          # heap skirt top above the floor
-    hp = load_heap(length=round(tray_l - 0.25, 2), width=round(tray_w, 2), height=round(0.25 + 0.45 * load, 2),
-                   skirt=round(rim, 2))
-    M = bi.matrix_basis @ sockets(body)["load"]
-    ob = b.add(hp, name=name)
-    ob.matrix_basis = M @ xform((0.2, 0, rim))
-    return ob
 
 
 # ------------------------------------------------------------------------------------------------
@@ -498,7 +483,7 @@ def tray_load(b, body, bi, load, tray_l, tray_w, height, name="load"):
 # ------------------------------------------------------------------------------------------------
 @assembly("Dolly.Converter", show=[{}])
 def dolly_converter(b, axles=2, drawbar=2.3):
-    """Converter dolly for road trains / A-doubles: P.Chassis.Dolly + P.FifthWheel on P.Axle.Trailer axles
+    """Converter dolly for road trains / A-doubles: P.Chassis.Dolly + P.FifthWheel on P.Axle.Semi axles
     with P.Mudguard.Truck.  Hook its 'eye' to the 'hitch' of the unit in front and drop the next
     semi-trailer's kingpin on 'fifth_wheel'.
     ORIGIN: on the GROUND, centreline, x=0 under the fifth wheel (= axle group centre).

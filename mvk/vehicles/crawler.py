@@ -3,18 +3,22 @@ material handler, bulldozer, lattice crawler crane.
 
 All of them are A.Undercarriage.* + an A.Upper.* + an A.Arm.* / kit boom, plus a little glue.
 Slewing machines: ORIGIN on the ground on the SLEW AXIS (= centre of the undercarriage); the whole upper
-with its front end hangs under a "turret" empty rotated by the `slew` parameter (degrees, + = to the left).
+with its front end hangs under a yaw joint set by the `slew` parameter (degrees, + = to the left).  The joint is
+called "turret" on the two backhoes and "slew" on the other machines.
 """
-from math import sin, cos, radians, degrees, atan2
-from mvk.core import vehicle, sock, sockets
+from math import sin, cos, radians, degrees, atan2, hypot
+from mathutils import Vector
+from mvk.core import vehicle, sock, sockets, local_matrix
 from mvk.assemblies.running_gear import undercarriage_crawler, undercarriage_dozer
 from mvk.assemblies.arms import arm_backhoe, arm_face_shovel, arm_material_handler, blade_dozer_assy
 from mvk.assemblies.upper import (upper_excavator, upper_mining, upper_rope_shovel, upper_crane, pylon_slew,
                                   undercarriage_pedestal)
-from mvk.parts.implements import ripper_dozer
+from mvk.parts.implements import ripper_dozer, _pin, _plumb
 from mvk.parts.structures import house_machinery, boom_lattice, hook_block, sheave_block
 from mvk.parts.cabs import cab_operator
-from mvk.parts.shovel_rope import (boom_rope_shovel, dipper_rope_shovel, boom_rope_shovel_gauge, HANDLE_SEAT)
+from mvk.parts.road import load_pipes
+from mvk.parts.shovel_rope import (boom_rope_shovel, dipper_rope_shovel, bail_rope_shovel, boom_rope_shovel_gauge,
+                                   HANDLE_SEAT)
 
 
 def _clamp(v, lo, hi):
@@ -31,16 +35,23 @@ def _r(v, n=3):
     return round(float(v), n)
 
 
-def _slewing(b, uc, upper, slew, lift=0.0):
-    """Place undercarriage + upper; returns (turret empty, slew height, boom pivot in turret space)."""
+def _slewing(b, uc, upper, slew, lift=0.0, joint="turret", rate=50):
+    """Place undercarriage + upper; returns (slewing joint, slew height, boom pivot in turret space)."""
     b.add(uc, name="undercarriage")
     zs = sock(uc, "slew").z + lift
-    turret = b.joint("turret", "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=50)
+    turret = b.joint(joint, "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=rate)
     b.add(upper, parent=turret, name="upper")
     b.socket("slew", at=(0, 0, zs))
     b.socket("boom_pivot", at=sock(upper, "boom_pivot"), parent=turret)
     b.socket("cab", at=sock(upper, "cab"), parent=turret)
     return turret, zs, sock(upper, "boom_pivot")
+
+
+def _aim_in(b, name, buf, parent, at, length, target):
+    """Stretching rope (unit length along +X in `buf`) from `at` along the +X of its parent, aimed at `target`."""
+    ob = b.aimed(name, buf, at, (at[0] + length, at[1], at[2]), target, stretch=True)
+    ob.parent = parent
+    return ob
 
 
 def _arm_sockets(b, turret, arm, bp, scale, names):
@@ -80,28 +91,34 @@ def excavator_tracked(b, boom=6.5, stick=3.2, bucket_w=1.5, boom_angle=22.0, sti
 # ==============================================================================================
 # mining hydraulic shovel / backhoe
 # ==============================================================================================
-def _mining(b, front, a1, a2, a3, slew):
+def _stairs(stairs, slew):
+    """Boarding stairs can only hang down while the upper is in line with the crawlers."""
+    return stairs or ('down' if abs(slew) < 0.5 else 'up')
+
+
+def _mining(b, front, a1, a2, a3, slew, stairs):
     uc = undercarriage_crawler(length=9.5, height=2.2, width=1.4, gauge=6.2, slew_d=4.4)
     if front == 'shovel':
         s = 1.3
         arm = arm_face_shovel(bucket_w=3.6, boom_angle=a1, stick_angle=a2, bucket_angle=a3)
         gap = 1.25
+        joint = dict(joint="slew", rate=25)
     else:
         s = 1.7
         arm = arm_backhoe(bucket_w=2.5, boom_angle=a1, stick_angle=a2, bucket_angle=a3)
         gap = 0.66
+        joint = {}
         b.solver("elbow", yaw="turret", links=["boom", "stick", "bucket"], tip="teeth")
     rb = sock(arm, "ram_boom_base_l") * s
-    # the boarding stairs can only hang down while the upper is in line with the crawlers
     up = upper_mining(ram_dx=_r(rb.x), ram_dz=_r(rb.z), ram_y=_r(rb.y), boom_gap=gap,
-                      stairs='down' if abs(slew) < 0.5 else 'up')
-    turret, zs, bp = _slewing(b, uc, up, slew)
+                      stairs=_stairs(stairs, slew))
+    turret, zs, bp = _slewing(b, uc, up, slew, **joint)
     b.add(arm, at=bp, scale=s, parent=turret, name="front")
     _arm_sockets(b, turret, arm, bp, s, dict(tip="tip", bucket_pin="bucket_pin"))
 
 
 @vehicle("Shovel.Hydraulic", show=[{}, dict(boom_angle=50, stick_angle=-78, bucket_angle=10, slew=-50)])
-def shovel_hydraulic(b, boom_angle=30.0, stick_angle=-105.0, bucket_angle=40.0, slew=0.0):
+def shovel_hydraulic(b, boom_angle=30.0, stick_angle=-105.0, bucket_angle=40.0, slew=0.0, stairs=None):
     """500-600 t mining hydraulic FACE SHOVEL (CAT 6060 FS / Liebherr R9800 class, ~34 m3 bucket).
     A.Undercarriage.Crawler (9.5 x 7.6 m over 1.4 m pads) + A.Upper.Mining + A.Arm.FaceShovel (instanced at
     scale 1.3: boom 9.1 m, stick 5.85 m, bucket 4.7 m wide).
@@ -111,13 +128,15 @@ def shovel_hydraulic(b, boom_angle=30.0, stick_angle=-105.0, bucket_angle=40.0, 
     Parameters: boom_angle (0..60), stick_angle (-130..-60), bucket_angle (-10..62) as in A.Arm.FaceShovel
       (default: boom up, stick hanging, bucket at the toe of the face just above the floor; second show:
       raised and crowded out over a truck, slewed right); slew in degrees (+ left).  The hinged boarding
-      stairs are lowered only at slew = 0, otherwise swung up.
+      stairs are lowered only at slew = 0, otherwise swung up; stairs='up' swings them up for a machine that
+      is going to slew.
+    RIG: slew, boom, stick, bucket (the same angles as the parameters), tip, smoke, smoke2.
     Sockets: slew, boom_pivot, cab, tip (bucket teeth), bucket_pin."""
-    _mining(b, 'shovel', boom_angle, stick_angle, bucket_angle, slew)
+    _mining(b, 'shovel', boom_angle, stick_angle, bucket_angle, slew, stairs)
 
 
 @vehicle("Excavator.Mining", show=[{}])
-def excavator_mining(b, boom_angle=15.0, stick_angle=-100.0, bucket_angle=-60.0, slew=0.0):
+def excavator_mining(b, boom_angle=15.0, stick_angle=-100.0, bucket_angle=-60.0, slew=0.0, stairs=None):
     """500-600 t mining hydraulic BACKHOE excavator (CAT 6060 BH / Liebherr R9800 class): the same
     undercarriage and A.Upper.Mining as V.Shovel.Hydraulic with A.Arm.Backhoe instanced at scale 1.7
     (boom 9.7 m, stick 4.9 m, bucket 4.3 m wide).
@@ -125,16 +144,16 @@ def excavator_mining(b, boom_angle=15.0, stick_angle=-100.0, bucket_angle=-60.0,
     Size: undercarriage 9.5 x 7.6, tail swing 7.0, cab roof 8.4 m; ~19.6 m long in the default pose.
     Parameters: boom_angle (-18..65), stick_angle (-150..-30), bucket_angle (-170..20) as in
       A.Arm.Backhoe (default: bucket on the ground in front); slew in degrees (+ left; the boarding
-      stairs are lowered only at slew = 0).
+      stairs are lowered only at slew = 0, and never with stairs='up').
     Sockets: slew, boom_pivot, cab, tip (bucket teeth), bucket_pin."""
-    _mining(b, 'backhoe', boom_angle, stick_angle, bucket_angle, slew)
+    _mining(b, 'backhoe', boom_angle, stick_angle, bucket_angle, slew, stairs)
 
 
 # ==============================================================================================
 # electric rope shovel
 # ==============================================================================================
 @vehicle("Shovel.Rope", show=[{}, dict(handle_angle=12, crowd=0.85, slew=-60, door=55)])
-def shovel_rope(b, handle_angle=56.0, crowd=0.7, slew=0.0, door=0.0, boom_angle=45.0):
+def shovel_rope(b, handle_angle=56.0, crowd=0.7, slew=0.0, door=0.0, boom_angle=45.0, stairs=None):
     """Electric rope shovel (P&H 4100 / CAT 7495 class, ~40 m3 dipper, ~1 400 t).
     A.Undercarriage.Crawler (12 m crawlers of the 'heavy' rope-shovel type - automatic at this height -
     with 2 m shoes, 11 m over the shoes) + A.Upper.RopeShovel (12 x 12 m house, A-frame gantry, cab front
@@ -149,14 +168,16 @@ def shovel_rope(b, handle_angle=56.0, crowd=0.7, slew=0.0, door=0.0, boom_angle=
     Parameters: handle_angle = dipper handle below horizontal in degrees (-10 .. 78; 0 = horizontal / dump
       height, ~56 = dipper at the toe of the face, 78 = tucked); crowd = handle extension 0..1
       (automatically pulled back if the dipper would dig below ground level); slew (+ left; the hinged
-      boarding stairs are lowered only at slew = 0); door = dipper door opening angle; boom_angle.
+      boarding stairs are lowered only at slew = 0, and never with stairs='up'); door = dipper door opening angle; boom_angle.
+    RIG: slew; stick = handle pitch (+ up: -handle_angle); crowd = distance shipper shaft to dipper along the handle in
+      metres (3.6..8.4); doors (0 closed, -80 open); tip.  Bail and hoist ropes follow.
     Sockets: slew, boom_pivot, cab, boom_tip (point sheave axis), shipper (shipper shaft), dipper (dipper /
       handle joint), tip (dipper teeth), bail."""
     uc = undercarriage_crawler(length=12.0, height=2.4, width=2.0, gauge=9.0, slew_d=6.0)
     L = 20.0
     gauge = boom_rope_shovel_gauge(length=L)
-    up = upper_rope_shovel(handle_gauge=_r(gauge), stairs='down' if abs(slew) < 0.5 else 'up')
-    turret, zs, bp = _slewing(b, uc, up, slew)
+    up = upper_rope_shovel(handle_gauge=_r(gauge), stairs=_stairs(stairs, slew))
+    turret, zs, bp = _slewing(b, uc, up, slew, joint="slew", rate=16)
     boom = boom_rope_shovel(length=L)
     b.add(boom, at=bp, rot=(0, -boom_angle, 0), parent=turret, name="boom")
 
@@ -169,36 +190,46 @@ def shovel_rope(b, handle_angle=56.0, crowd=0.7, slew=0.0, door=0.0, boom_angle=
     handle = 11.0
     seat = HANDLE_SEAT * L / 20.0
     ha = _clamp(handle_angle, -10.0, 78.0)
-    d0 = dipper_rope_shovel(handle=handle, gauge=_r(gauge))
-    heel, tipl = sock(d0, "heel"), sock(d0, "tip")
+    dip = dipper_rope_shovel(handle=handle, gauge=_r(gauge), bail_angle=None, door=door)
+    heel, tipl = sock(dip, "heel"), sock(dip, "tip")
     dist = 4.6 + _clamp(crowd, 0.0, 1.0) * (handle - 2.6 - 4.6)
     for _ in range(40):                             # keep the dipper above the pit floor
         zmin = min(S[1] + _pitch((dist + px, seat + pz), -ha)[1] for px, pz in ((heel.x, heel.z), (0.0, heel.z)))
         if zmin + zs >= 0.75 or dist <= 3.6:
             break
         dist -= 0.15
-    # aim the bail at the boom point
-    bpv = sock(d0, "bail_pivot")
-    th = _pitch((Tf[0] - S[0], Tf[1] - S[1]), ha)   # boom point in the handle frame
-    v = (th[0] - (dist + bpv.x), th[1] - (seat + bpv.z))
-    bail_angle = float(round(degrees(atan2(-v[0], v[1]))))
-    dip = dipper_rope_shovel(handle=handle, gauge=_r(gauge), bail_angle=bail_angle, door=door)
-    pivot = b.empty("handle_pivot", at=(S[0], 0, S[1]), rot=(0, ha, 0), parent=turret)
-    b.add(dip, at=(dist, 0, seat), parent=pivot, name="dipper")
-    # saddle blocks: swing with the handle about the shipper shaft
-    g = b.buf()
-    for sy in (-1, 1):
-        y = sy * gauge / 2
-        g.box((1.5, 0.95, 0.22), at=(0, y, seat + 0.52))
-        for o in (-0.4, 0.4):
-            g.box((1.5, 0.16, seat + 0.75), at=(0, y + o, (seat + 0.4) / 2 - 0.1))
-    b.commit("saddle", g, parent=pivot)
+    pivot = b.joint("stick", "pitch", at=(S[0], 0, S[1]), rot=(0, ha, 0), parent=turret, min=-78, max=10, rate=16)
+    crowd_ = b.joint("crowd", "forward", at=(dist, 0, seat), parent=pivot, min=3.6, max=round(handle - 2.6, 2), rate=1.0)
+    b.add(dip, parent=crowd_, name="dipper")
+    _pin(b, "tip", (tipl.x, tipl.z), crowd_)
 
     def hw(p):                                      # handle-frame point (x, z) -> turret space
         q = _pitch(p, -ha)
         return (S[0] + q[0], S[1] + q[1])
-    bail = sock(dip, "bail")
-    B = hw((dist + bail.x, seat + bail.z))
+    # the bail points at the boom point, and the hoist ropes carry on from its end
+    _pin(b, "point", Tf, turret)
+    bpv = sock(dip, "bail_pivot")
+    P0 = hw((dist + bpv.x, seat + bpv.z))
+    v = (Tf[0] - P0[0], Tf[1] - P0[1])
+    bc = bail_rope_shovel()
+    lb = sock(bc, "rope").x
+    bail = b.rig(b.empty("bail", at=bpv, rot=(0, -degrees(atan2(v[1], v[0])) - ha, 0), parent=crowd_), name="bail", aim="point")
+    b.add(bc, parent=bail, name="bail_yoke")
+    r = b.buf()
+    for sy in (-1, 1):
+        r.tube((0, sy * 0.35, 0), (1, sy * 0.5, 0), 0.055, mat="dark", segs=6)
+    f = lb / hypot(*v)
+    B = (P0[0] + v[0] * f, P0[1] + v[1] * f)
+    _aim_in(b, "hoist_ropes", r, bail, (lb, 0, 0), hypot(*v) - lb, "point")
+    # saddle blocks: swing with the handle about the shipper shaft
+    g = b.buf()
+    for sy in (-1, 1):
+        y = sy * gauge / 2
+        g.box((1.5, 0.95, 0.22), at=(0, y, seat + 0.52), mat="trim")
+        for o in (-0.4, 0.4):
+            g.box((1.5, 0.16, seat + 0.75), at=(0, y + o, (seat + 0.4) / 2 - 0.1), mat="trim")
+    b.commit("saddle", g, parent=pivot)
+
     ex = sock(up, "hoist_exit")
     gan = sock(up, "gantry")
     r = b.buf()
@@ -206,7 +237,6 @@ def shovel_rope(b, handle_angle=56.0, crowd=0.7, slew=0.0, door=0.0, boom_angle=
         r.tube((gan.x, sy * 0.9, gan.z), (St[0], sy * 0.8, St[1]), 0.07, mat="dark", segs=6)       # suspension ropes
         r.tube((gan.x, sy * 0.9, gan.z), (gan.x - 3.0, sy * 0.9, sock(up, "house_roof").z - 0.2), 0.07, mat="dark", segs=6)
         r.tube((ex.x, sy * 0.5, ex.z), (Tt[0], sy * 0.5, Tt[1]), 0.055, mat="dark", segs=6)        # hoist: house -> point
-        r.tube((Tf[0], sy * 0.5, Tf[1]), (B[0], sy * 0.35, B[1]), 0.055, mat="dark", segs=6)       # hoist: point -> bail
     b.commit("ropes", r, parent=turret)
 
     b.socket("boom_tip", at=(T[0], 0, T[1]), parent=turret)
@@ -235,6 +265,7 @@ def material_handler(b, undercarriage='crawler', boom=9.0, stick=7.5, boom_angle
       (-140..-30), tool 'grapple'|'clamshell'|'magnet'|'none', opening as in A.Arm.MaterialHandler;
       cab_raise = cab elevation in metres (0..2.6); pylon = height of the pylon between undercarriage and
       upper (0 = none); slew (+ left).
+    RIG: slew, boom, stick (the same angles); the tool keeps itself plumb; grab opens it; tip = its working point; smoke.
     Sockets: slew, boom_pivot, cab, tool (stick tip), grab (working point of the tool)."""
     arm = arm_material_handler(boom=boom, stick=stick, boom_angle=boom_angle, stick_angle=stick_angle, tool=tool,
                                opening=opening)
@@ -256,7 +287,7 @@ def material_handler(b, undercarriage='crawler', boom=9.0, stick=7.5, boom_angle
         zs = sock(uc, "slew").z
     else:
         raise ValueError("undercarriage must be 'crawler' or 'pedestal'")
-    turret = b.empty("turret", at=(0, 0, zs), rot=(0, 0, slew))
+    turret = b.joint("slew", "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=36)
     b.add(up, parent=turret, name="upper")
     bp = sock(up, "boom_pivot")
     b.add(arm, at=bp, parent=turret, name="front")
@@ -289,6 +320,8 @@ def bulldozer(b, length=5.6, track_h=1.85, track_w=0.71, gauge=2.9, blade_w=5.6,
     Parameters: length, track_h, track_w, gauge (undercarriage); blade_w, blade_h, blade style 'S'|'SU'|'U';
       blade_lift = cutting edge above ground (-0.5..1.1 m, times k for small machines); ripper = number
       of shanks 0 | 1 | 3; ripper_lift 0 (in the ground) .. 1 (raised).
+    RIG: lift = push arms above horizontal (degrees), ripper = its lower links (-32 raised .. +20 in the ground), tip
+      (middle of the cutting edge), smoke.
     Sockets: blade (blade origin, rotated with it), cab (cab floor centre), drawbar (rear face of the
       tractor at pin height, facing -X), ripper_tip, undercarriage (undercarriage origin on the ground)."""
     k = track_h / 1.45
@@ -328,7 +361,7 @@ def bulldozer(b, length=5.6, track_h=1.85, track_w=0.71, gauge=2.9, blade_w=5.6,
     b.add(uc, parent=root, name="undercarriage")
     b.add(bl, at=(pa.x, 0, pa.z), scale=sb, parent=root, name="blade")
     hood_l = x_guard - 0.3 * k - x_hood0
-    hood = house_machinery(length=_r(hood_l), width=_r(hood_w), height=_r(hood_h), platform=False)
+    hood = house_machinery(length=_r(hood_l), width=_r(hood_w), height=_r(hood_h), platform=False, roof="body")
     b.add(hood, at=(x_hood0 + hood_l / 2, 0, hood_z0), rot=(0, 0, 180), parent=root, name="hood")
     cab_z = zf + max(0.05, 0.22 * k - 0.15)
     b.add(cab, at=(cab_x, 0, cab_z), scale=ck, parent=root, name="cab")
@@ -374,7 +407,16 @@ def bulldozer(b, length=5.6, track_h=1.85, track_w=0.71, gauge=2.9, blade_w=5.6,
     for sy in (-1, 1):
         m.beam((xr, sy * ry, zf), (xr, sy * ry, cab_top + 0.06), 0.2 * ck, 0.14 * ck, mat="body", up=(0, 1, 0))
     m.box((0.24 * ck, 2 * ry + 0.14 * ck, 0.14 * ck), at=(xr, 0, cab_top + 0.08))
-    m.box((1.5 * ck, 2 * ry, 0.06), at=(xr + 0.72 * ck, 0, cab_top + 0.12))
+    m.box((1.5 * ck, 2 * ry, 0.07), at=(xr + 0.72 * ck, 0, cab_top + 0.12), mat="white")
+    # second paint colour: stripe along the hood, cap of the radiator guard, band round the fuel tank
+    m.box((hood_l + 0.02, 0.24 * hood_w, 0.05), at=(x_hood0 + hood_l / 2, 0, hood_top + 0.06), origin='b', mat="trim")
+    m.box((0.33 * k, gw + 0.03, 0.12 * k), at=(x_guard - 0.15 * k, 0, hood_top + 0.02 * k), mat="trim")
+    m.box((0.915 * tank_l + 0.04, 0.965 * tw + 0.05, 0.2 * k), at=(x_tank0 + tank_l / 2, 0, zf + 0.05 + 0.52 * k), origin='b', mat="trim",
+          taper=(0.96, 0.99))
+    # paint band along the hood sides
+    ze = hood_top - 0.03 * hood_w
+    for sy in (-1, 1):
+        m.box((hood_l, 0.08, 0.17 * k), at=(x_hood0 + hood_l / 2, sy * (hood_w / 2 + 0.03), ze - 0.14 * k), mat="trim")
     # exhaust stack (right) and air pre-cleaner (left) on the hood
     ex_x = x_hood0 + 0.55 * hood_l
     m.cyl(0.085 * k, 0.5 * k, axis='Z', at=(ex_x, -hood_w * 0.24, hood_top + 0.2 * k), segs=8, mat="dark")
@@ -382,6 +424,7 @@ def bulldozer(b, length=5.6, track_h=1.85, track_w=0.71, gauge=2.9, blade_w=5.6,
     m.cyl(0.07 * k, 0.3 * k, axis='Z', at=(ex_x - 0.5 * k, hood_w * 0.24, hood_top + 0.12 * k), segs=8, mat="metal")
     m.cyl(0.15 * k, 0.2 * k, axis='Z', at=(ex_x - 0.5 * k, hood_w * 0.24, hood_top + 0.36 * k), segs=10, mat="dark")
     b.commit("tractor", m, parent=root)
+    b.rig(b.empty("smoke", at=(ex_x, -hood_w * 0.24, hood_top + 1.25 * k)), name="smoke", rate=0.2)
 
     bs = sockets(bl)["blade"]
     b.socket("blade", at=(pa.x + bs.translation.x * sb, 0, pa.z + bs.translation.z * sb),
@@ -396,8 +439,8 @@ def bulldozer(b, length=5.6, track_h=1.85, track_w=0.71, gauge=2.9, blade_w=5.6,
 # ==============================================================================================
 # lattice-boom crawler crane
 # ==============================================================================================
-@vehicle("Crane.Crawler", show=[{}])
-def crane_crawler(b, boom=42.0, boom_angle=68.0, hook=12.0, slew=0.0):
+@vehicle("Crane.Crawler", show=[{}, dict(boom=30.0, boom_angle=58.0, load='pipes')])
+def crane_crawler(b, boom=42.0, boom_angle=68.0, hook=12.0, slew=0.0, load=None):
     """Lattice-boom crawler crane (Liebherr LR 1250-1300 / Manitowoc 250-300 t class).
     A.Undercarriage.Crawler (9 m tracks, 1.1 m shoes, 7.1 m over the tracks) + A.Upper.Crane (houses,
     outboard cab, winches, counterweight, gantry) + P.Boom.Lattice + P.Sheave.Block at the head +
@@ -406,36 +449,85 @@ def crane_crawler(b, boom=42.0, boom_angle=68.0, hook=12.0, slew=0.0):
     Size: undercarriage 9.0 x 7.1, upper frame 3.4 wide (counterweight 5.0), tail swing 5.8; boom head
     ~41 m high at the default 68 deg / 42 m boom.
     Parameters: boom = boom length (20..70 m), boom_angle = boom above horizontal (15..85 deg), hook =
-      hook-block pin height above ground, slew (+ left).
+      hook-block pin height above ground, slew (+ left), load = None | 'pipes' (a bundle on a lifting beam).
+    RIG: slew; boom (30..82, with a load 30..72); hoist = hook block below the boom head in metres (negative; the head is at
+      foot + boom * sin(angle)); tip = hook saddle; load = underside of a carried load, cargo = the pipes.
+      Pendants and hoist ropes follow, and hook and ropes hang plumb by themselves.
     Sockets: slew, boom_pivot, cab, boom_tip, hook (hook saddle: the load hangs here)."""
     uc = undercarriage_crawler(length=9.0, height=1.3, width=1.1, gauge=6.0, slew_d=2.6)
     bw0 = 1.9                                       # boom foot width: the upper keeps its cab clear of it
     up = upper_crane(boom_w=bw0)
-    turret, zs, bp = _slewing(b, uc, up, slew)
+    turret, zs, bp = _slewing(b, uc, up, slew, joint="slew", rate=12)
     A = _clamp(boom_angle, 15.0, 85.0)
     bm = boom_lattice(length=boom, w0=bw0, h0=bw0, w1=0.9, h1=0.9)
-    b.add(bm, at=bp, rot=(0, -A, 0), parent=turret, name="boom")
+    lo, hi = min(30.0, A), max(72.0 if load else 82.0, A)      # working range; steeper, the pipes would touch the boom
+    bj = b.joint("boom", "pitch", at=bp, rot=(0, -A, 0), parent=turret, min=lo, max=hi, rate=2.5)
+    b.add(bm, parent=bj, name="boom")
 
     def bw(name):
         p = sock(bm, name)
         q = _pitch((p.x, p.z), A)
         return (bp.x + q[0], bp.z + q[1])
-    T, Tt, Tm = bw("tip"), bw("top_tip"), bw("top_mid")
-    sh = sheave_block(d=0.9, n=2)
-    hx = T[0] + 0.75
-    b.add(sh, at=(hx, 0, T[1] - 0.2), parent=turret, name="head_sheaves")
-    hb = hook_block(d=0.8, n=2)
-    hz = _clamp(hook - zs, 2.0 - zs, T[1] - 3.0)
-    b.add(hb, at=(hx, 0, hz), parent=turret, name="hook_block")
-    gan, wn = sock(up, "gantry"), sock(up, "winch")
-    r = b.buf()
-    r.beam((T[0] - 0.1, 0, T[1]), (hx + 0.1, 0, T[1] + 0.25), 0.5, 0.3, mat="body")           # head / jib stub
+    T, Tt = bw("tip"), bw("top_tip")
+    # everything at the boom head hangs plumb from the head pin
+    head = _plumb(b, "head", bj, (boom, 0.0), turret)
+    dx = 0.75
+    hx = T[0] + dx
+    b.add(sheave_block(d=0.9, n=2), at=(dx, 0, -0.2), parent=head, name="head_sheaves")
+    b.beam("head_stub", (-0.1, 0, 0), (dx + 0.1, 0, 0.25), 0.5, 0.3, parent=head)
+    # floodlight and aviation beacon at the head, sign boards on the boom flanks
+    m = b.buf()
+    m.box((0.3, 0.5, 0.2), at=(0.1, 0, -0.45), mat="dark")
+    m.box((0.24, 0.42, 0.05), at=(0.1, 0, -0.57), mat="lens")
+    m.cyl(0.05, 0.5, axis='Z', at=(0.1, 0, 0.55), segs=6)
+    m.cyl(0.14, 0.24, axis='Z', at=(0.1, 0, 0.9), segs=8, mat="beacon")
+    b.commit("head_lamps", m, parent=head)
+    b.light("flood_head", "flood", at=(0.1, 0, -0.6), parent=head, pitch=-90, cd=18000, range=38, angle=40)
+    m = b.buf()
+    x0, x1 = 0.24 * boom, 0.24 * boom + 6.0
+    wy = [bw0 / 2 + (0.45 - bw0 / 2) * x / boom + 0.2 for x in (x0, x1)]
     for sy in (-1, 1):
-        r.tube((gan.x, sy * 0.5, gan.z), (Tt[0], sy * 0.45, Tt[1]), 0.04, mat="dark", segs=6)     # pendants
+        for d, h_, mt in ((0.0, 0.62, "trim"), (0.025, 0.46, "body")):
+            m.beam((x0 + (d and 0.12), sy * (wy[0] + d), 0), (x1 - (d and 0.12), sy * (wy[1] + d), 0), 0.05, 2 * h_, mat=mt, up=(0, 0, 1))
+    b.commit("sign_boards", m, parent=bj)
+    hb = hook_block(d=0.8, n=2)
+    seat = sock(hb, "hook").z
+    pc = load_pipes(length=9.0, d=0.6, rows=2) if load else None
+    lz = seat - 2.6 - (sock(pc, "top").z if load else 0.0)
+    low = 0.3 - lz if load else 2.0                 # lowest hook pin height
+    hz = _clamp(hook - zs, low - zs, T[1] - 3.0)
+    top = zs + bp.z + boom * sin(radians(hi))
+    hj = b.joint("hoist", "up", at=(dx, 0, hz - T[1]), parent=head, min=round(low - top, 2), max=-3.0, rate=2.0)
+    b.add(hb, parent=hj, name="hook_block")
+    _pin(b, "tip", (0, seat), hj)
+    if load:
+        m = b.buf()
+        m.box((0.22, 5.0, 0.3), at=(0, 0, seat - 1.7), mat="accent")
+        for sy in (-1, 1):
+            m.tube((0, 0, seat), (0, sy * 2.3, seat - 1.55), 0.035, mat="dark", segs=5)
+            for sx in (-1, 1):
+                m.tube((0, sy * 2.3, seat - 1.8), (sx * 0.7, sy * 2.3, seat - 2.6), 0.035, mat="dark", segs=5)
+        b.commit("lifting_beam", m, parent=hj)
+        b.rig(b.add(pc, at=(0, 0, lz), rot=(0, 0, 90), parent=hj, name="cargo"), name="cargo")
+    _pin(b, "load", (0, lz), hj)
+    gan, wn = sock(up, "gantry"), sock(up, "winch")
+    r, pn, wr, hr, fl = (b.buf() for _ in range(5))
+    for sy in (-1, 1):
         r.tube((gan.x, sy * 0.5, gan.z), (sock(up, "rear").x + 0.9, sy * 0.7, sock(up, "counterweight").z - 0.1), 0.04, mat="dark", segs=6)
-        r.tube((hx + sy * 0.35, 0.08 * sy, T[1] - 0.2), (hx + sy * 0.3, 0.08 * sy, hz + sock(hb, "rope").z), 0.03, mat="dark", segs=6)
-    r.tube((wn.x, 0, wn.z), (Tm[0], 0, Tm[1] + 0.3), 0.03, mat="dark", segs=6)                   # hoist rope along the boom
-    r.tube((Tm[0], 0, Tm[1] + 0.3), (hx - 0.1, 0, T[1] + 0.3), 0.03, mat="dark", segs=6)
+        pn.tube((0, sy * 0.5, 0), (1, sy * 0.45, 0), 0.04, mat="dark", segs=6)
+        fl.tube((0, 0.08 * sy, sy * 0.35), (1, 0.08 * sy, sy * 0.3), 0.03, mat="dark", segs=6)
     b.commit("ropes", r, parent=turret)
+    wr.tube((0, 0, 0), (1, 0, 0), 0.03, mat="dark", segs=6)
+    # pendants; hoist rope from the winch over a guide on the boom to the head; falls of the hook block
+    pt, tm = sock(bm, "top_tip"), sock(bm, "top_mid")
+    _pin(b, "pendant", (pt.x, pt.z), bj)
+    guide = _pin(b, "guide", (tm.x + 0.3 * sin(radians(A)), tm.z + 0.3 * cos(radians(A))), bj)
+    G = local_matrix(guide).translation
+    H = local_matrix(_pin(b, "head_rope", (dx - 0.1, 0.3), head)).translation
+    M = local_matrix(turret)
+    b.aimed("pendants", pn, M @ gan, local_matrix(bj) @ pt, "pendant", parent=turret, stretch=True)
+    w1 = b.aimed("winch_rope", wr, M @ Vector((wn.x, 0, wn.z)), G, "guide", parent=turret, stretch=True)
+    b.aimed("boom_rope", w1, G, H, "head_rope", parent=bj, stretch=True)
+    b.aimed("falls", fl, local_matrix(head) @ Vector((dx, 0, -0.2)), local_matrix(hj).translation, "hoist", parent=head, stretch=True)
     b.socket("boom_tip", at=(T[0], 0, T[1]), parent=turret)
     b.socket("hook", at=(hx + sock(hb, "hook").x, 0, hz + sock(hb, "hook").z), parent=turret)

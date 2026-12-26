@@ -37,6 +37,7 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
       buckets (count), width (bucket width; None = 0.15 d), shaft (distance from the wheel centre plane to
       the gearbox face on -Y; None = 0.5 width + 0.1 d.  Lengthen it to pass the shaft through a boom head),
       open_side.
+    Rig: joint wheel (pitch, + = the cutting direction); the gearbox stays put.
     Sockets: axis (origin), drive (gearbox centre on -Y), inner (on the shaft at the wheel's -Y face: where
       the boom head bearing sits), discharge (-Y side, upper rear quadrant inside the ring: where a side
       chute collects the material and slides it onto the boom belt), front (+X lip), bottom (lowest lip)."""
@@ -51,7 +52,7 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
             segs=segs, caps=False)
     # conical disc on the outer side carries the ring
     m.lathe([(rh, wr * 0.15), (Rr - tr * 0.5, wr * 0.5), (Rr - tr * 0.5, wr * 0.5 - 0.08), (rh, wr * 0.15 - 0.12)],
-            axis='Y', segs=segs)
+            axis='Y', segs=segs, mat="trim")
     nsp = buckets if buckets <= 10 else buckets // 2
     for i in range(nsp):                                # radial stiffener ribs on the disc (outer face)
         a = 2 * pi * (i + 0.5) / nsp
@@ -65,10 +66,12 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
     m.tube((0, -sh, 0), (0, wr * 0.5, 0), 0.035 * d, mat="metal", segs=8)
     # gearbox + motor
     gr, gl = 0.11 * d, 0.14 * d
-    m.cyl(gr, gl, axis='Y', at=(0, -sh - gl / 2, 0), segs=12)
-    m.cyl(gr * 1.12, gl * 0.2, axis='Y', at=(0, -sh - gl * 0.2, 0), mat="metal", segs=12)
-    m.box((0.26 * d, gl * 0.75, 0.15 * d), at=(-0.13 * d, -sh - gl * 0.55, 0.0))
-    m.cyl(0.045 * d, 0.2 * d, axis='X', at=(-0.33 * d, -sh - gl * 0.55, 0.0), mat="metal", segs=8)
+    g = b.buf()
+    g.cyl(gr, gl, axis='Y', at=(0, -sh - gl / 2, 0), segs=12)
+    g.cyl(gr * 1.12, gl * 0.2, axis='Y', at=(0, -sh - gl * 0.2, 0), mat="metal", segs=12)
+    g.box((0.26 * d, gl * 0.75, 0.15 * d), at=(-0.13 * d, -sh - gl * 0.55, 0.0))
+    g.cyl(0.045 * d, 0.2 * d, axis='X', at=(-0.33 * d, -sh - gl * 0.55, 0.0), mat="metal", segs=8)
+    b.commit("gearbox", g)
     # bucket: open scoop, mouth (cutting lip) at +t, deep at the mouth and tapering to a shallow tail
     bk = MeshBuf()
     bk.extrude([(-0.5 * s, 0.0), (0.42 * s, 0.0), (0.5 * s, bh), (0.1 * s, bh * 0.92), (-0.3 * s, bh * 0.55),
@@ -89,7 +92,7 @@ def bucket_wheel(b, d=12.0, buckets=10, width=None, shaft=None, open_side=True):
             m.verts.append(type(v)((c * r - sn * t, y, sn * r + c * t)))
         for f, mat, sm in bk.faces:
             m.faces.append((tuple(nb + k for k in f), mat, sm))
-    b.commit("wheel", m)
+    b.commit("wheel", m, parent=b.joint("wheel", "pitch", rate=30))
     b.socket("axis", at=(0, 0, 0))
     b.socket("drive", at=(0, -sh - gl / 2, 0))
     b.socket("inner", at=(0, -wr / 2, 0))
@@ -313,6 +316,7 @@ def chute_transfer(b, w=2.1, drop=3.0):
     m.loft([_ring(cx, hx0, hy0, zb), _ring(cx, ho, ho, zs)])
     m.loft([_ring(cx, ho, ho, zs), _ring(cx, ho, ho, -drop + 0.12)])
     m.loft([_ring(cx, ho + 0.03, ho + 0.03, -drop + 0.3), _ring(cx, ho + 0.05, ho + 0.05, -drop)], mat="dark")
+    m.box((2 * hx0 + 0.1, 2 * hy0 + 0.1, 0.16 * w), at=(cx, 0, zb + 0.14 * w), mat="trim")
     # flanges / stiffeners
     for z, hx, hy in ((zb, hx0, hy0), (zs, ho, ho), (zt - 0.3 * w, hx0, hy0)):
         m.box((2 * hx + 0.14, 2 * hy + 0.14, 0.08), at=(cx, 0, z), mat="body")

@@ -1,6 +1,6 @@
-CABS + LIGHT-VEHICLE family: revised reference. Files: /Users/antony/projects/modular-vehicles/mvk/parts/cabs.py, /Users/antony/projects/modular-vehicles/mvk/parts/light.py.
+CABS + LIGHT-VEHICLE family: revised reference. Files: mvk/parts/cabs.py, mvk/parts/light.py.
 
-Every major and minor review issue is fixed except the optional under-cab rail height (see P.Cab.Light). All 34 valid configs tested build as closed meshes (0 non-manifold edges, positive volume), 248-926 tris each. I looked at preview sheets for the changed items and at composites with the real P.Axle.Truck / P.Axle.Light (in /private/tmp/claude-501/s/575435718679/scratchpad/c2/). Not looked at individually: Cab.Operator excavator and loader styles, the cabover sleeper variant, the short loco.
+Every major and minor review issue is fixed except the optional under-cab rail height (see P.Cab.Light). All 34 valid configs tested build as closed meshes (0 non-manifold edges, positive volume), 248-926 tris each. I looked at preview sheets for the changed items and at composites with the real P.Axle.Truck / P.Axle.Light (in c2/). Not looked at individually: Cab.Operator excavator and loader styles, the cabover sleeper variant, the short loco.
 
 One thing still weak: the crew-cab pickup still reads a bit sedan-like in the game-scale tile, though clearly better than before (higher sill, flared arches, steeper screen, daylight under it).
 

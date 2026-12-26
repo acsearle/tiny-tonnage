@@ -1,11 +1,13 @@
 """Special-purpose parts: outriggers, truck loader crane, heavy-transport loads and two light-vehicle cab
-varieties (P.Outrigger, P.Crane.Loader, P.Load.Vessel, P.Load.Transformer, P.Load.BridgeBeam, P.Load.Module,
+varieties (P.Outrigger, P.Crane.Loader, P.Mast.Auger, P.Crane.Deck.Rigged, P.Load.Vessel, P.Load.Transformer, P.Load.BridgeBeam, P.Load.Module,
 P.Cab.Light.Pickup, P.Cab.Light.Van).
 
 Loads have their ORIGIN at the centre of their bottom (support) face, so they drop straight onto a
 'load' / 'deck' socket (SPMT deck, low-loader well, flat wagon)."""
-from math import sin, cos, asin, degrees, radians
-from mvk.core import part, STD
+from math import sin, cos, asin, degrees, radians, hypot, ceil, floor
+from mathutils import Vector
+from mvk.core import part, STD, local_matrix
+from mvk.parts.implements import auger
 from mvk.parts.cabs import _Shell, _pane, _side_extrude, _mirrors, _srect
 from mvk.parts import light as _lt       # shared light-vehicle section (sill / belt / half-width) and arch helpers
 
@@ -71,9 +73,21 @@ def outrigger(b, span=4.2, extend=1.0, mount_z=FRAME_BOTTOM, width=2.4, section=
 # ------------------------------------------------------------------------------------------------
 # truck loader crane (knuckle boom)
 # ------------------------------------------------------------------------------------------------
-def _pt(p, a, d):
-    """Point d along direction a (degrees above +X) from p, in the XZ plane."""
-    return (p[0] + d * cos(radians(a)), p[2] + d * sin(radians(a)))
+def _ram(b, name, p0, p1, r, lengths, on0, on1):
+    """Hydraulic cylinder between a pin p0 on object on0 and p1 on on1 (item space): barrel and rod aimed at each other,
+    with a stretched middle stage when the stroke is longer than a plain cylinder allows."""
+    lo, hi = min(lengths), max(lengths)
+    barrel = 0.9 * lo
+    rod = min(hi - barrel + 0.08 * lo, 0.95 * lo)
+    mb, mr = b.buf(), b.buf()
+    mb.tube((0, 0, 0), (barrel, 0, 0), r, mat="metal")
+    mr.tube((0, 0, 0), (rod, 0, 0), r * 0.55, mat="metal")
+    b.aimed(name + "_barrel", mb, p0, p1, name + "_rod", parent=on0)
+    if barrel + rod < hi:
+        ms = b.buf()
+        ms.tube((0, 0, 0), (1 - 0.8 * rod / hi, 0, 0), r * 0.8, mat="metal")
+        b.aimed(name + "_sleeve", ms, p0, p1, name + "_rod", parent=on0, stretch=True)
+    b.aimed(name + "_rod", mr, p1, p0, name + "_barrel", parent=on1)
 
 
 CRANE_POSES = ('stowed', 'work', 'reach', 'lift')
@@ -96,7 +110,9 @@ def crane_loader(b, pose='stowed', slew=0.0, reach=8.0, column=2.1):
     high (column + 2.9 above the base at reach 8) for lifting tall loads on and off the deck.
     Working poses point along +X at slew=0 (slew in degrees, + = towards the left).
     Params: pose, slew, reach (max horizontal hook radius, 6-12 m), column (base to boom pivot).
-    Sockets: mount (origin), hook (hook position, in the slewed frame), top (boom pivot)."""
+    RIG: slew (yaw, no limits; the stowed pose stands at +90), boom (-5..75), stick (outer boom relative to the main boom,
+    -110..0; 173 = folded), extend, extend2 .. (0 = in), hoist (hook below the boom tip, -6 .. -0.45), tip.
+    Sockets: mount (origin), hook, top (boom pivot)."""
     if pose not in CRANE_POSES:
         raise ValueError("Crane.Loader pose must be one of %s" % (CRANE_POSES,))
     reach = max(6.0, min(12.0, float(reach)))
@@ -107,16 +123,18 @@ def crane_loader(b, pose='stowed', slew=0.0, reach=8.0, column=2.1):
     m.cyl(0.26, 0.30, axis='Z', at=(0, 0, 0.45), mat="metal", segs=10)
     m.cyl(0.10, 0.9, axis='Y', at=(0.12, 0, 0.42), mat="dark", segs=6)                  # slew rack cylinder
     b.commit("base", m)
-    piv = b.empty("slew", at=(0, 0, 0), rot=(0, 0, slew + (90 if pose == 'stowed' else 0)))
+    stowed = pose == 'stowed'
+    piv = b.joint("slew", "yaw", rot=(0, 0, slew + (90 if stowed else 0)), rate=10)
     c = b.buf()
     c.box((0.34, 0.34, column - 0.45), at=(0, 0, 0.55), origin='b', mat="body", taper=(0.8, 0.9))
     P = (0.0, 0.0, column + 0.10)                                                        # boom pivot
     c.cyl(0.11, 0.50, axis='Y', at=P, mat="metal", segs=8)
+    b.commit("column", c, parent=piv)
     L1 = 2.3 * k                                                                         # main boom
     L2 = 2.1 * k                                                                         # outer boom (retracted)
     # full telescopic extension: what is missing to `reach` with the booms in the 'reach' pose
     e_full = max(0.5, (reach - (L1 * cos(radians(25)) + L2 * cos(radians(8)))) / cos(radians(8)))
-    if pose == 'stowed':
+    if stowed:
         a1 = -degrees(asin(max(0.3, min(0.95, column / L1))))
         a2, ext = a1 + 173.0, 0.0
         L2 = min(L2, L1 - 0.15)
@@ -126,42 +144,170 @@ def crane_loader(b, pose='stowed', slew=0.0, reach=8.0, column=2.1):
         a1, a2, ext = 65.0, 6.0, 0.45
     else:
         a1, a2, ext = 25.0, 8.0, 1.0
-    K = _pt(P, a1, L1)
-    kx, kz = K
-    c.beam(P, (kx, 0, kz), 0.26, 0.34, mat="body", up=(0, 1, 0))
-    c.cyl(0.10, 0.44, axis='Y', at=(kx, 0, kz), mat="metal", segs=8)
+    bj = b.joint("boom", "pitch", at=P, rot=(0, -a1, 0), parent=piv, min=min(floor(a1), -5), max=75, rate=12)
+    c = b.buf()
+    c.box((L1, 0.26, 0.34), at=(L1 / 2, 0, 0), mat="body")
+    c.cyl(0.10, 0.44, axis='Y', at=(L1, 0, 0), mat="metal", segs=8)
+    b.commit("boom", c, parent=bj)
     # outer boom is offset sideways when folded so that it lies beside the main boom
-    yo = 0.30 if pose == 'stowed' else 0.0
-    T = _pt((kx, 0, kz), a2, L2)
-    c.beam((kx, yo, kz), (T[0], yo, T[1]), 0.22, 0.28, mat="body", up=(0, 1, 0))
-    tip = T
-    if ext > 0:
-        e_len = e_full * ext
-        fr = (0.55, 1.0) if e_len < 4.5 else (0.4, 0.72, 1.0)       # telescopic stages drawn
-        q = (T[0], 0, T[1])
-        for i, f1 in enumerate(fr):
-            E = _pt((T[0], 0, T[1]), a2, e_len * f1)
-            c.beam(q, (E[0], 0, E[1]), 0.18 - 0.035 * i, 0.23 - 0.04 * i, mat="metal", up=(0, 1, 0))
-            q = (E[0], 0, E[1])
-        tip = (q[0], q[2])
-        # hook on a short fall
-        hz = tip[1] - 0.9
-        c.tube((tip[0], 0, tip[1]), (tip[0], 0, hz + 0.2), 0.025, mat="dark", segs=5)
-        c.box((0.16, 0.10, 0.28), at=(tip[0], 0, hz), origin='b', mat="accent")
-        hook = (tip[0], 0, hz)
-    else:
-        hook = (tip[0], yo, tip[1])
-    # cylinders
-    c.ram((0.18, 0, 0.85), tuple(q for q in (P[0] + 0.45 * L1 * cos(radians(a1)), 0,
-                                              P[2] + 0.45 * L1 * sin(radians(a1)) - 0.12)), 0.08)
-    if pose != 'stowed':
-        r0 = _pt(P, a1, 0.35 * L1)
-        r1 = _pt((kx, 0, kz), a2, 0.40 * L2)
-        c.ram((r0[0], 0, r0[1] + 0.22), (r1[0], 0, r1[1] + 0.20), 0.07)
-    b.commit("crane", c, parent=piv)
+    yo = 0.30 if stowed else 0.0
+    sj = b.joint("stick", "pitch", at=(L1, 0, 0), rot=(0, a1 - a2, 0), parent=bj, min=-110, max=173 if stowed else 0, rate=18)
+    b.box("stick", (L2, 0.22, 0.28), at=(L2 / 2, yo, 0), parent=sj)
+    # telescopic stages, each sliding in the one before; 0 = retracted
+    n = max(1, min(4, ceil(e_full / (L2 - 0.1) - 0.03)))
+    par, Ls = sj, e_full / n + 0.05
+    for i in range(n):
+        par = b.joint("extend" + (str(i + 1) if i else ""), "forward", at=(e_full * ext / n, 0, 0), parent=par, min=0,
+                      max=round(e_full / n, 2), rate=0.5)
+        b.box(f"stage_{i + 1}", (Ls, 0.18 - 0.034 * i, 0.23 - 0.045 * i), at=(L2 + 0.03 * (i + 1) - Ls / 2, yo, 0),
+              mat="metal", parent=par)
+    x_tip = L2 + 0.03 * n - 0.06
+    # the hook hangs plumb: `jib` rides on the boom tip without turning with it
+    b.rig(b.empty("jib_pin", at=(x_tip, yo, 0), parent=par), name="jib_pin")
+    b.rig(b.empty("jib_ref", at=(x_tip - 1.0, yo, 0), parent=par), name="jib_ref")
+    to_piv = local_matrix(piv).inverted() @ local_matrix(par)
+    jib = b.rig(b.empty("jib", at=to_piv @ Vector((x_tip, yo, 0)), parent=piv), name="jib",
+                circles=[["jib_pin", 0.0], ["jib_ref", 1.0]], side=-1)
+    drop = 0.45 if stowed else 0.9
+    hj = b.joint("hoist", "up", at=(0, 0, -drop), parent=jib, min=-6, max=-0.45, rate=0.6)
+    b.box("hook", (0.16, 0.10, 0.28), at=(0, 0, 0), origin='b', mat="accent", parent=hj)
+    b.rig(b.empty("tip", parent=hj), name="tip")
+    b.rig(b.empty("hook_eye", at=(0, 0, 0.25), parent=hj), name="hook_eye")
+    t = local_matrix(jib).translation
+    rope = b.buf()
+    rope.tube((0, 0, 0), (1, 0, 0), 0.025, mat="dark", segs=5)
+    b.aimed("rope", rope, t, t - Vector((0, 0, drop - 0.25)), "hook_eye", parent=jib, stretch=True)
+    # cylinders: base -> main boom, main boom -> outer boom
+    J = local_matrix(piv)
+    lug = Vector((0.45 * L1, 0, -0.12))
+
+    def reach_of(a):
+        q = (P[0] + lug.x * cos(radians(a)) - lug.z * sin(radians(a)), P[2] + lug.x * sin(radians(a)) + lug.z * cos(radians(a)))
+        return hypot(q[0] - 0.18, q[1] - 0.85)
+    _ram(b, "ram_boom", J @ Vector((0.18, 0, 0.85)), local_matrix(bj) @ lug, 0.08, [reach_of(a) for a in range(min(floor(a1), -5), 76, 5)],
+         piv, bj)
+    if not stowed:
+        u, v = Vector((0.35 * L1 - L1, 0, 0.22)), Vector((0.40 * L2, 0, 0.20))
+
+        def reach_of2(a):
+            return hypot(v.x * cos(radians(a)) - v.z * sin(radians(a)) - u.x, v.x * sin(radians(a)) + v.z * cos(radians(a)) - u.z)
+        _ram(b, "ram_stick", local_matrix(bj) @ (u + Vector((L1, 0, 0))), local_matrix(sj) @ v, 0.07,
+             [reach_of2(a) for a in range(-110, 1, 5)], bj, sj)
     b.socket("mount", at=(0, 0, 0))
     b.socket("top", at=P)
-    b.socket("hook", at=hook, parent=piv)
+    b.socket("hook", parent=hj)
+
+
+@part("Mast.Auger")
+def mast_auger(b, height=9.0, section=0.6, head=5.0, auger_d=0.6, auger_len=5.0, tool=True):
+    """Drill mast of the auger truck with a rotary head that slides: P.Mast.Drill, but only the fixed parts, plus the
+    head carriage and (tool=True) the P.Auger on the rig joints `drill` and `spin`.
+    ORIGIN, axes: as P.Mast.Drill (foot pin; mast along +X, working face +Z).  head = distance of the head from the foot.
+    RIG: drill (up, = distance of the head from the foot along the mast; lower = deeper), spin (yaw, no limits).
+    Sockets: tool (under the spindle), top."""
+    H, sw, k = height, section, section / 0.8
+    m = b.buf()
+    x1, zt = 0.9 * k, sw / 2
+    for sy in (-1, 1):
+        m.extrude([(-0.25 * k, -0.2 * k), (0.0, -0.3 * k), (x1, -sw / 2), (x1, sw / 2), (0.0, 0.3 * k), (-0.25 * k, 0.2 * k)],
+                  0.08 * k, plane='XZ', at=(0, sy * (sw / 2 - 0.04 * k), 0))
+        m.beam((x1 - 0.1 * k, sy * 0.3 * k, zt + 0.05 * k), (H - 0.1 * k, sy * 0.3 * k, zt + 0.05 * k), 0.08 * k, 0.1 * k,
+               mat="metal")                                                               # guide rails
+        m.cyl(0.33 * k, 0.1 * k, axis='Y', at=(H + 0.1 * k, sy * 0.18 * k, sy * zt + 0.07 * k), segs=12, mat="metal")
+    m.cyl(0.11 * k, sw + 0.2 * k, axis='Y', segs=8, mat="metal")
+    m.truss((x1 - 0.1 * k, 0, 0), (H - 0.1 * k, 0, 0), sw, sw, chord=0.11 * k, brace=0.06 * k,
+            bays=max(3, int(round((H - x1) / max(1.0, H / 10.0)))))
+    m.box((0.4 * k, sw + 0.1 * k, sw + 0.1 * k), at=(H + 0.1 * k, 0, 0.0))
+    m.tube((x1, -(sw / 2 + 0.14 * k), 0), (0.55 * H, -(sw / 2 + 0.14 * k), 0), 0.08 * k, mat="metal")       # feed cylinder
+    b.commit("mast", m)
+    along = b.rig(b.empty("mast_axis", rot=(0, 90, 0)), name="mast_axis")               # its +Z runs up the mast
+    lo, hi = round(1.6 * k, 2), round(0.88 * H, 2)
+    dj = b.joint("drill", "up", at=(0, 0, max(lo, min(hi, head))), parent=along, min=lo, max=hi, rate=0.5)
+    # carriage in mast axes, head at x = 0:  +X of the mast = +Z of the joint
+    h = b.buf()
+    h.box((0.9 * k, 0.9 * k, 0.16 * k), at=(0, 0, zt + 0.16 * k))
+    h.box((0.8 * k, 0.7 * k, 0.62 * k), at=(-0.05 * k, 0, zt + 0.52 * k), mat="accent")
+    h.cyl(0.2 * k, 0.5 * k, axis='Y', at=(0.12 * k, 0.55 * k, zt + 0.55 * k), segs=10, mat="metal")
+    h.cyl(0.14 * k, 0.3 * k, axis='X', at=(-0.55 * k, 0, zt + 0.55 * k), segs=8, mat="metal")
+    b.commit("head", h, rot=(0, -90, 0), parent=dj)
+    b.rig(b.empty("head_eye", at=(-zt - 0.6 * k, 0.18 * k, 0.4 * k), parent=dj), name="head_eye")
+    rope = b.buf()
+    rope.tube((0, 0, 0), (1, 0, 0), 0.02, mat="dark", segs=4)
+    hx = dj.matrix_basis.translation.z
+    b.aimed("rope", rope, (H + 0.1 * k, 0.18 * k, zt + 0.43 * k), (hx + 0.4 * k, 0.18 * k, zt + 0.6 * k), "head_eye", stretch=True)
+    if tool:
+        a = auger(length=auger_len, d=auger_d)
+        b.add(a, name="auger", parent=b.joint("spin", "yaw", at=(-zt - 0.55 * k, 0, -0.7 * k), parent=dj, rate=240))
+        b.rig(b.empty("tip", at=(-zt - 0.55 * k, 0, -0.7 * k - auger_len), parent=dj), name="tip")
+    b.socket("tool", at=(hx - 0.7 * k, 0, zt + 0.55 * k), rot=(0, 90, 0))
+    b.socket("top", at=(H + 0.3 * k, 0, 0))
+
+
+@part("Crane.Deck.Rigged", show=[{}, dict(luff=48, slew=20)], tags=("marine",))
+def crane_deck_rigged(b, reach=24.0, height=12.0, luff=5.0, slew=0.0, hook_drop=None, tag=""):
+    """P.Crane.Deck (ship's pedestal crane) that moves; same origin, size, parameters and sockets.
+    RIG, each with the suffix `tag`: slew, boom (0..75), hoist (hook below the jib head), tip (hook).
+    The hoist rope passes over the jib head, so the hook stays plumb."""
+    R, H, la = float(reach), float(height), max(0.0, min(75.0, float(luff)))
+    J, jp = max(R - 2.2, 4.0), Vector((2.2, 0.0, 1.1))
+    m = b.buf()
+    m.lathe([(1.5, 0.0), (1.3, H - 0.6), (1.75, H - 0.5), (1.75, H)], axis='Z', segs=14)
+    m.box((3.6, 3.6, 0.25), origin='b')
+    b.commit("pedestal", m)
+    piv = b.joint("slew" + tag, "yaw", at=(0, 0, H), rot=(0, 0, slew), rate=5)
+    h = b.buf()
+    h.box((4.2, 3.6, 4.4), at=(-0.5, 0, 0.1), origin='b', taper=(0.85, 0.9))
+    h.box((2.6, 2.6, 1.0), at=(-1.2, 0, 4.5), origin='b', taper=(0.7, 0.8))
+    for sy in (1, -1):
+        h.beam((-1.8, sy * 1.0, 4.4), (-0.6, sy * 0.5, 6.4), 0.3)
+        h.beam((0.6, sy * 1.0, 4.4), (-0.6, sy * 0.5, 6.4), 0.25)
+        h.box((1.4, 0.3, 1.4), at=(1.9, sy * 1.25, 0.1), origin='b', taper=(0.5, 1))                # jib foot brackets
+    h.cyl(0.4, 1.3, axis='Y', at=(-0.6, 0, 6.4), segs=10, mat="metal")
+    h.box((1.9, 1.5, 2.1), at=(1.6, 1.55, 2.0), origin='b')                                          # cab
+    h.box((0.08, 1.3, 1.2), at=(2.57, 1.55, 2.7), origin='b', mat="glass")
+    for y in (2.32, 0.78):
+        h.box((1.5, 0.08, 1.0), at=(1.7, y, 2.85), origin='b', mat="glass")
+    h.box((0.08, 1.6, 2.0), at=(-2.493, 0, 1.0), rot=(0, -4, 0), origin='b', mat="dark")             # louvre door
+    b.commit("house", h, parent=piv)
+    b.light("work", "flood", at=(2.7, 1.55, 2.5), pitch=-35, parent=piv)
+    jj = b.joint("boom" + tag, "pitch", at=jp, rot=(0, -la, 0), parent=piv, min=0, max=75, rate=5)
+    j = b.buf()
+    j.loft([[(f * J, sy * w / 2, z * hh) for sy, z in ((-1, -0.45), (1, -0.45), (1, 0.55), (-1, 0.55))]
+            for f, w, hh in ((0.0, 2.2, 0.9), (0.12, 2.2, 1.7), (0.55, 1.8, 1.5), (1.0, 1.1, 0.7))])
+    j.cyl(0.45, 1.5, axis='Y', at=(J - 0.2, 0, 0.1), segs=10, mat="metal")
+    j.cyl(0.35, 2.5, axis='Y', segs=10, mat="metal")
+    b.commit("jib", j, parent=jj)
+
+    def named(name, at, parent, **rec):
+        return b.rig(b.empty(name + tag, at=at, parent=parent), name=name + tag, **rec)
+    named("jib_luff", (J - 0.3, 0, 0.35), jj)
+    named("jib_ref", (J - 2.0, 0, 0), jj)
+    tip = jp + Vector((J * cos(radians(la)), 0, J * sin(radians(la))))
+    head = named("jib", tip, piv, circles=[["jib_pin" + tag, 0.0], ["jib_ref" + tag, 2.0]], side=-1)
+    named("jib_pin", (J, 0, 0), jj)
+    drop = float(hook_drop) if hook_drop is not None else max(2.5, 0.5 * (H + tip.z))
+    hj = b.joint("hoist" + tag, "up", at=(0, 0, -drop), parent=head, min=-30, max=-2.5, rate=1.5)
+    r = b.buf()
+    r.box((0.5, 0.7, 0.9), at=(0, 0, 0.5), mat="accent", taper=(0.7, 0.7))
+    r.box((0.2, 0.2, 0.5), at=(0, 0, -0.15), mat="metal")
+    b.commit("hook", r, parent=hj)
+    named("hook_eye", (0, 0, 0.9), hj)
+    named("tip", (0, 0, -0.4), hj)
+    one, two = b.buf(), b.buf()
+    one.tube((0, 0, 0), (1, 0, 0), 0.07, mat="dark", segs=5)
+    for sy in (1, -1):
+        two.tube((0, sy * 0.45, 0), (1, sy * 0.45, 0), 0.06, mat="dark", segs=5)
+    Mp = local_matrix(piv)
+    b.aimed("rope" + tag, one, Mp @ tip, Mp @ (tip - Vector((0, 0, drop - 0.9))), "hook_eye" + tag, parent=head, stretch=True)
+    b.aimed("luff_rope" + tag, two, Mp @ Vector((-0.6, 0, 6.4)), local_matrix(jj) @ Vector((J - 0.3, 0, 0.35)),
+            "jib_luff" + tag, parent=piv, stretch=True)
+    b.socket("slew", at=(0, 0, H))
+    b.socket("jib_pivot", at=jp, parent=piv)
+    b.socket("jib_tip", at=tip, parent=piv)
+    b.socket("hook", at=(0, 0, -0.4), parent=hj)
+    dr = max(J - 3.0, 1.0)
+    hr = 0.7 + 0.8 * min(1.0, (J - dr) / (0.45 * J))                         # jib section depth there
+    b.socket("jib_rest", at=(dr, 0, -0.45 * hr), rot=(0, la, 0), parent=jj)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -337,15 +483,15 @@ def load_bridge_beam(b, length=24.0, depth=0.0, n=1, spacing=1.6, bolster=0.45):
     m = b.buf()
     for i in range(n):
         y = (i - (n - 1) / 2) * spacing
-        m.extrude(prof, L - 1.6, plane='YZ', at=(0, y, zb), mat="cargo")
+        m.extrude(prof, L - 1.6, plane='YZ', at=(0, y, zb), mat="concrete")
         for s in (1, -1):
-            m.box((0.8, wb, D - 0.14), at=(s * (L / 2 - 0.4), y, zb), origin='b', mat="cargo")      # end block
-            m.box((0.8, wt, 0.14), at=(s * (L / 2 - 0.4), y, zb + D - 0.14), origin='b', mat="cargo")
+            m.box((0.8, wb, D - 0.14), at=(s * (L / 2 - 0.4), y, zb), origin='b', mat="concrete")      # end block
+            m.box((0.8, wt, 0.14), at=(s * (L / 2 - 0.4), y, zb + D - 0.14), origin='b', mat="concrete")
             m.box((0.30, 0.05, 0.15), at=(s * (L / 2 - 2.0), y, zb + D), origin='b', mat="metal")   # lifting loop
     for s in (1, -1):
         x = s * xbol
         m.box((0.34, 2 * half, zb / 2), at=(x, 0, 0), origin='b', mat="dark")
-        m.box((0.26, 2 * half, zb / 2), at=(x, 0, zb / 2), origin='b', mat="cargo")
+        m.box((0.26, 2 * half, zb / 2), at=(x, 0, zb / 2), origin='b', mat="timber")
         # A-frame props to the outermost webs
         yo = (n - 1) / 2 * spacing
         for q in (1, -1):
@@ -479,7 +625,7 @@ def _light_cab(b, crew, xc, xcd, nose, gt, roof, hw_gt, hw_roof, mid=None, glass
           mat="dark")
     for s in (1, -1):
         _pane(m, [(xf, s * 0.55, zg1 - 0.24), (xf, s * 0.85, zg1 - 0.24), (xf, s * 0.85, zg1 - 0.04),
-                  (xf, s * 0.55, zg1 - 0.04)], (1, 0, 0), t=0.03, mat="glass")
+                  (xf, s * 0.55, zg1 - 0.04)], (1, 0, 0), t=0.03, mat="lens")
         _pane(m, [(xf, s * (HW - 0.1), zb[0]), (xf - 0.1, s * HW, zb[0]), (xf - 0.1, s * HW, zb[1]),
                   (xf, s * (HW - 0.1), zb[1])], (1, s, 0), t=0.06, mat="dark")
     _pane(m, [(xf, -HW + 0.1, zb[0]), (xf, HW - 0.1, zb[0]), (xf, HW - 0.1, zb[1]), (xf, -HW + 0.1, zb[1])],

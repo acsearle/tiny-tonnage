@@ -3,9 +3,9 @@ CRAWLER FAMILY — reference after review fixes
 All four major review issues and all nine minor ones are addressed (three only partly, noted below). Every show config of the three modules builds and was re-rendered and inspected; the reviewer's collision probe, re-run on the changed machines, reports no hits.
 
 Files:
-- /Users/antony/projects/modular-vehicles/mvk/assemblies/upper.py
-- /Users/antony/projects/modular-vehicles/mvk/parts/shovel_rope.py
-- /Users/antony/projects/modular-vehicles/mvk/vehicles/crawler.py
+- mvk/assemblies/upper.py
+- mvk/parts/shovel_rope.py
+- mvk/vehicles/crawler.py
 
 ## What changed against the review
 

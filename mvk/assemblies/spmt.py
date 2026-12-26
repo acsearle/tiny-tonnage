@@ -31,6 +31,16 @@ def spmt_module(b, lines=4, steer_angle=0.0, steer='crab', deck_z=STD["SPMT_DECK
     drop = max(lo, min(hi, deck_z + pad_z))
     deck_z = drop - pad_z
     p = b.add(plat, at=(0, 0, deck_z), name="platform")
+    # deck panels and edge beams in the machine colour, hazard ends on the edges
+    W, hl = STD["SPMT_W"], sock(plat, "front").x
+    m = b.buf()
+    for sy in (1, -1):
+        m.box((2 * hl - 0.2, W / 2 - 0.42, 0.012), at=(0, sy * (W / 4 - 0.12), deck_z), origin='b')
+        m.box((2 * hl - 0.02, 0.02, 0.17), at=(0, sy * (W / 2 + 0.005), deck_z - 0.21), origin='b')
+        for sx in (1, -1):
+            for k in range(3):
+                m.box((0.14, 0.02, 0.17), at=(sx * (hl - 0.15 - 0.28 * k), sy * (W / 2 + 0.012), deck_z - 0.21), origin='b', mat="trim")
+    b.commit("dress", m)
     x_first = sock(plat, "axle_1_l").x
     R = 0.0                                   # 'turn': lateral distance of the turning centre (+ = left)
     if steer == 'turn' and abs(steer_angle) > 0.5 and abs(x_first) > 1e-6:

@@ -320,6 +320,45 @@ def axle_truck(b, dual=True, drive=True, steer=False, track=0.0, steer_angle=0.0
 LIGHT_DUAL_GAP = 0.27        # centre-to-centre of the two tyres of a light dual pair
 
 
+@part("Wheel.Road.Lite", show=[{}, dict(dual=False, w=0.385)])
+def wheel_road_lite(b, dual=True, gap=0.0, d=STD["ROAD_TIRE_D"], w=STD["ROAD_TIRE_W"]):
+    """Cheap trailer wheel: a dual pair merged into one tyre body with a dished outer rim, or a super-single; 12
+    segments.  ORIGIN: centre of the wheel or pair, axis along Y, outboard +Y.  gap = tyre centre to centre of a pair
+    (0 = as truck_axle_layout)."""
+    gap = (gap or truck_axle_layout(True, 0.0, w)[1]) if dual else 0.0
+    R, rr, o = d / 2, d * 0.30, gap / 2
+    s = R - rr
+    if dual:
+        rim = [(0, o + .14 * w), (.34 * rr, o + .14 * w), (.50 * rr, o - .32 * w), (rr, o + .38 * w)]
+    else:
+        rim = [(0, .5 * w + .03), (.42 * rr, .20 * w), (.86 * rr, .08 * w), (rr, .38 * w)]
+    tyre = [(rr, o + .38 * w), (rr + .55 * s, o + .5 * w), (R, o + .42 * w), (R, -o - .42 * w),
+            (rr + .55 * s, -o - .5 * w), (0, -o - .30 * w)]
+    m = b.buf()
+    m.lathe(rim, axis='Y', segs=12, mat="metal", caps=False)
+    m.lathe(tyre, axis='Y', segs=12, mat="dark", caps=False)
+    b.commit("wheel", m)
+
+
+@part("Axle.Semi", show=[{}, dict(dual=False, w=0.385)])
+def axle_semi(b, dual=True, track=0.0, d=STD["ROAD_TIRE_D"], w=STD["ROAD_TIRE_W"]):
+    """P.Axle.Trailer with its wheels as instances of P.Wheel.Road.Lite, so that they can turn.  Same origin (axle
+    centre), parameters, size and sockets (spring_l / _r, wheel_l / _r, ground)."""
+    track, gap, _ = truck_axle_layout(dual, track, w)
+    o = gap / 2
+    y_in, tr = track / 2 - o - w / 2, 0.064 * d / STD["ROAD_TIRE_D"]
+    m = b.buf()
+    m.tube((0, -y_in - 0.05, 0), (0, y_in + 0.05, 0), tr, mat="body", segs=6)
+    m.faces = m.faces[:-2]                          # the end caps are buried in the wheels
+    b.commit("axle", m)
+    wh = wheel_road_lite(dual=dual, gap=round(gap, 4), d=d, w=w)
+    for s, n in ((1, "l"), (-1, "r")):
+        b.add(wh, at=(0, s * track / 2, 0), rot=(0, 0, 0 if s > 0 else 180), name="wheel_" + n)
+        b.socket("spring_" + n, at=(0, s * 0.41, tr))
+        b.socket("wheel_" + n, at=(0, s * (track / 2 + o), 0))
+    b.socket("ground", at=(0, 0, -d / 2))
+
+
 def light_axle_layout(dual=False, track=0.0, w=STD["LIGHT_TIRE_W"]):
     """(track, dual gap, overall width over tyres) used by P.Axle.Light.  Default track is STD LIGHT_TRACK
     - 0.04 = 1.64 (tyres 35 mm inside STD LIGHT_W body sides); dual: 1.41 between the pair centres."""
@@ -505,15 +544,18 @@ def axle_haul_front(b, track=0.0, d=STD["HAUL_TIRE_D"], w=STD["HAUL_TIRE_W"], st
         n.cyl(0.34 * k, off - w * 0.36, axis='Y', at=(0, sy * (off - w * 0.36) / 2, 0), mat="body", segs=12)
         n.cyl(0.62 * k, 0.10 * k, axis='Y', at=(0, sy * (off - w * 0.42), 0), mat="metal", segs=14)  # brake
         n.beam((0, 0, -0.22 * k), (arm[0], sy * arm[1], -0.22 * k), 0.20 * k, 0.14 * k, mat="body")
+        n.lathe([(0, -0.15 * k), (0.15 * k, -0.08 * k), (0.15 * k, 0.08 * k), (0, 0.15 * k)], axis='Z',
+                at=(arm[0], sy * arm[1], -0.22 * k), mat="metal", segs=10)                      # ball joint
         b.commit("knuckle_mesh_" + "lr"[sy < 0], n, parent=piv)
         b.add(wh, at=(0, sy * off, 0), rot=(0, 0, 0 if sy > 0 else 180), name="wheel_" + "lr"[sy < 0],
               parent=piv)
-        ex, ey = _rot(arm[0], sy * arm[1], steer_angle)
-        ends.append((ex, sy * yk + ey, -0.22 * k))
-    fixed.tube(ends[0], ends[1], 0.09 * k, mat="metal", segs=8)                                 # tie rod
+        ends.append((arm[0] + 0.05 * k, sy * (yk + 0.12 * k), -0.22 * k))
+    # tie rod and rams do not move: the ball joints of the steering arms slide along the rod, which is long enough
+    # for them to stay on it up to 25 degrees of steering, and the rams push the rod well inboard of them
+    fixed.tube(ends[0], ends[1], 0.09 * k, mat="metal", segs=8)
     anchor = (-0.30 * k, 0, 0.05 * k)
     for e, sy in zip(ends, (-1, 1)):
-        fixed.ram((anchor[0], sy * 0.25 * k, anchor[2]), (e[0] * 0.92, e[1] - sy * 0.12 * k, e[2] + 0.05 * k),
+        fixed.ram((anchor[0], sy * 0.25 * k, anchor[2]), (e[0] + 0.02 * k, e[1] - sy * 0.72 * k, e[2] + 0.02 * k),
                   r=0.12 * k)
     bz = top - 0.42 * k                    # cross-beam centre height
     if crossmember:

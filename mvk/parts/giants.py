@@ -2,15 +2,47 @@
 stacker, ship loader, spreader): rope stays, stay pylon, slewing deck, ring girder, three-point crawler
 substructure, ship-loader spout.  Detail level 0.3-0.5 m.
 
-Helper (not a kit item): stay_between(b, p0, p1, ...) instances a P.Stay.Rope between two points."""
+Helpers (not kit items): stay_between(b, p0, p1, ...) instances a P.Stay.Rope between two points; stay_aimed(...)
+makes one that follows a moving boom; livery_house / livery_bands / livery_hazard add second-colour paintwork to
+a MeshBuf."""
 from math import sin, cos, pi, radians, degrees, atan2, hypot, tan
 from mathutils import Vector
-from mvk.core import part, sock
+from mvk.core import part, sock, MeshBuf
 from mvk.parts.structures import sheave_block
 
 
 def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
+
+
+# ----------------------------------------------------------------------------------------------
+# paintwork: thin plates laid over other parts
+# ----------------------------------------------------------------------------------------------
+def livery_house(m, at, length, width, height, rot=(0, 0, 0)):
+    """White roof sheets and a trim band under the eaves for a P.House.Machinery (not the low engine hoods)."""
+    L, W, H = float(length), float(width), float(height)
+    eave, q = H - min(0.5, 0.07 * W), MeshBuf()
+    w, z = W / 2 + 0.17, eave + 0.03
+    q.extrude([(-w, z), (0, H + 0.05), (w, z), (w, z + 0.07), (0, H + 0.12), (-w, z + 0.07)], L + 0.34, plane='YZ', mat="white")
+    for s in (-1, 1):
+        q.box((L + 0.16, 0.08, 0.3), at=(0, s * (W / 2 + 0.04), eave - 0.24), mat="trim")
+        q.box((0.08, W + 0.16, 0.3), at=(s * (L / 2 + 0.05), 0, eave - 0.24), mat="trim")
+    m.merge(q, at=at, rot=rot)
+
+
+def livery_bands(m, p0, p1, w, h, mats=("red", "white"), n=5):
+    """n sleeves of alternating colour round a member of outside section w x h, from p0 to p1."""
+    p0, p1 = Vector(p0), Vector(p1)
+    for i in range(n):
+        m.beam(p0.lerp(p1, i / n), p0.lerp(p1, (i + 1) / n), w, h, mat=mats[i % len(mats)])
+
+
+def livery_hazard(m, at, width, height, yaw=0.0, n=5):
+    """Yellow and black end plate, facing +X turned by `yaw`; n upright stripes."""
+    q = MeshBuf()
+    for i in range(n):
+        q.box((0.05, width / n, height), at=(0, width * ((i + 0.5) / n - 0.5), 0), mat="dark" if i % 2 else "accent")
+    m.merge(q, at=at, rot=(0, 0, yaw))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -29,12 +61,8 @@ def stay_rope(b, length=20.0, n=1, spacing=0.6, r=0.08):
     L = float(length)
     n = max(1, int(n))
     ys = [(i - (n - 1) / 2) * spacing for i in range(n)]
-    e = min(0.9, 0.2 * L)
     m = b.buf()
-    for y in ys:
-        m.tube((e * 0.5, y, 0), (L - e * 0.5, y, 0), r, mat="dark", segs=6)
-        m.tube((0, y, 0), (e, y, 0), r * 1.9, mat="metal", segs=6, r2=r * 1.2)
-        m.tube((L - e, y, 0), (L, y, 0), r * 1.2, mat="metal", segs=6, r2=r * 1.9)
+    _ropes(m, L, ys, r)
     if n > 1:
         for x in (0.0, L):
             m.tube((x, ys[0] - 2 * r, 0), (x, ys[-1] + 2 * r, 0), r * 1.5, mat="metal", segs=6)
@@ -46,6 +74,25 @@ def stay_rope(b, length=20.0, n=1, spacing=0.6, r=0.08):
     b.socket("start", at=(0, 0, 0))
     b.socket("end", at=(L, 0, 0))
     b.socket("mid", at=(L / 2, 0, 0))
+
+
+def _ropes(m, L, ys, r):
+    e = min(0.9, 0.2 * L)
+    for y in ys:
+        m.tube((e * 0.5, y, 0), (L - e * 0.5, y, 0), r, mat="dark", segs=6)
+        m.tube((0, y, 0), (e, y, 0), r * 1.9, mat="metal", segs=6, r2=r * 1.2)
+        m.tube((L - e, y, 0), (L, y, 0), r * 1.2, mat="metal", segs=6, r2=r * 1.9)
+
+
+def stay_aimed(b, name, p0, p1, target, r=0.08, parent=None):
+    """The same rope as a rigged object: fixed at p0, it follows and stretches to the rigged object `target`,
+    which now stands at p1."""
+    L = (Vector(p1) - Vector(p0)).length
+    m = b.buf()
+    _ropes(m, L, (0.0,), r)
+    for v in m.verts:
+        v.x /= L
+    return b.aimed(name, m, p0, p1, target, parent=parent, stretch=True)
 
 
 def stay_between(b, p0, p1, n=1, spacing=0.6, r=0.08, parent=None, name=None):
@@ -119,10 +166,11 @@ def tower_pylon(b, height=30.0, width=9.0, top_width=3.2, leg=1.7, portal_h=13.0
     sb_c = sheave_block(d=round(sd, 2), n=3)
     zs = H + 0.15 * leg + sock(sb_c, "mount").z
     ysh = 0.5 * top_width
-    m.box((0.9 * leg, top_width + 0.8 * leg, 0.7 * leg), at=(top.x, 0, H - 0.2 * leg))
+    m.box((0.9 * leg, top_width + 0.8 * leg, 0.7 * leg), at=(top.x, 0, H - 0.2 * leg), mat="trim")
     for y in (-ysh, ysh):
         b.add(sb_c, at=(top.x, y, zs), rot=(180, 0, 0), name="sheaves")
     m.tube((top.x, -ysh, zs), (top.x, ysh, zs), 0.11, mat="metal", segs=6)
+    m.box((0.35, 0.35, 0.45), at=(top.x, 0, H + 0.15 * leg + 0.22), mat="beacon")
     pw = top_width + 0.8 * leg
     zp = H - 0.6 * leg - 1.2
     m.box((0.9, pw, 0.06), at=(top.x - 0.45 * leg - 0.45, 0, zp), mat="metal")
@@ -201,6 +249,7 @@ def deck_slew(b, front=5.0, rear=10.0, width=10.0, depth=1.4, pivot_x=-1.0, pivo
         return [(x + k * (1 if x > 0 else -1), y + k * (1 if y > 0 else -1)) for x, y in plan]
     m.extrude(grow(0.12), 0.12, plane='XY', at=(0, 0, depth - 0.12), center=False, mat="metal")
     m.extrude(grow(0.08), 0.1, plane='XY', at=(0, 0, 0.0), center=False)
+    m.extrude(grow(0.11), 0.35, plane='XY', at=(0, 0, depth - 0.6), center=False, mat="trim")
     # web stiffeners along the two long sides
     n = max(2, int(round((front + rear - c - cf) / 2.5)))
     for i in range(n + 1):
@@ -371,6 +420,8 @@ def spout_loader(b, drop=12.0, d=1.6):
       from -X.  Hangs straight down (attach it un-rotated, whatever the boom luff).
     Extent: x -0.7 d .. +1.1 d, y +-0.75 d, z -drop .. +1.0 d.
     Params: drop (inlet down to the spoon outlet), d (chute diameter).
+    Rig: joint spout (up: 0 = as built, + pulls the lower tube and spoon up), spout2 (middle tube, half as far),
+      point tip (spoon mouth).
     Sockets: inlet (origin), outlet (centre of the spoon mouth), top."""
     D = float(drop)
     cx = 0.35 * d
@@ -382,24 +433,37 @@ def spout_loader(b, drop=12.0, d=1.6):
              (cx - 0.9 * d, 0.7 * d, 0.6 * d)],
             [(cx - 0.9 * d, -0.7 * d, 1.0 * d), (cx + 0.2 * d, -0.7 * d, 1.0 * d), (cx + 0.2 * d, 0.7 * d, 1.0 * d),
              (cx - 0.9 * d, 0.7 * d, 1.0 * d)]])
+    m.box((1.6 * d + 0.08, 1.4 * d + 0.08, 0.2 * d), at=(cx - 0.1 * d, 0, -0.3 * d), mat="trim")
     m.box((0.05, 1.2 * d, 0.9 * d), at=(cx - 0.9 * d - 0.01, 0, 0.25 * d), mat="dark")
     m.box((0.6 * d, 0.6 * d, 0.5 * d), at=(cx, 0, -0.5 * d), origin='b', rot=(180, 0, 0), taper=(1.9, 1.9))
     zt, zb = -0.95 * d, -D + 1.3 * d
     seg = (zt - zb) / 3
-    for i in range(3):
-        r = d / 2 * (1.0 - 0.1 * i)
-        z1, z0 = zt - seg * i, zt - seg * (i + 1) - 0.15
-        m.cyl(r, z1 - z0, axis='Z', at=(cx, 0, (z0 + z1) / 2), segs=12)
-        m.cyl(r + 0.12, 0.14, axis='Z', at=(cx, 0, z0 + 0.07), mat="metal", segs=12)
     m.cyl(d / 2 + 0.2, 0.16, axis='Z', at=(cx, 0, zt), mat="metal", segs=12)
-    for s in (-1, 1):                                    # telescoping hoist ropes
-        m.tube((cx, s * (d / 2 + 0.22), 0.6 * d), (cx, s * (d / 2 + 0.05), zb + 0.1), 0.06, mat="dark", segs=5)
+    lo, hi = -2.0, 2 * (seg - 0.4)                       # paying out .. pulled up
+    js = [None, b.joint("spout2", "up", min=lo / 2, max=hi / 2, rate=0.3, follow="spout", ratio=0.5),
+          b.joint("spout", "up", min=lo, max=hi, rate=0.6)]
+    bufs = [m, b.buf(), b.buf()]
+    for i in range(3):                                   # the lower tubes reach on up inside the one above
+        r = d / 2 * (1.0 - 0.1 * i)
+        z1, z0 = zt - seg * i + (1.2 if i else 0.0), zt - seg * (i + 1) - 0.15
+        bufs[i].cyl(r, z1 - z0, axis='Z', at=(cx, 0, (z0 + z1) / 2), segs=12, mat="trim" if i == 1 else "body")
+        bufs[i].cyl(r + 0.12, 0.14, axis='Z', at=(cx, 0, z0 + 0.07), mat="metal", segs=12)
+    rope = b.buf()
+    rope.tube((0, 0, 0), (1, 0, 0), 0.06, mat="dark", segs=5)
+    for s, k in ((-1, "r"), (1, "l")):                   # hoist ropes
+        end = (cx, s * (d / 2 + 0.05), zb + 0.1)
+        b.rig(b.empty("spout_end_" + k, at=end, parent=js[2]), name="spout_end_" + k)
+        rope = b.aimed("spout_rope_" + k, rope, (cx, s * (d / 2 + 0.22), 0.6 * d), end, "spout_end_" + k, stretch=True)
     # trimming spoon: slew bearing + curved deflector
-    m.cyl(0.46 * d, 0.3 * d, axis='Z', at=(cx, 0, zb - 0.15 * d), mat="metal", segs=12)
+    n = bufs[2]
+    n.cyl(0.46 * d, 0.3 * d, axis='Z', at=(cx, 0, zb - 0.15 * d), mat="metal", segs=12)
     prof = [(-0.42 * d, -0.3 * d), (0.42 * d, -0.3 * d), (0.62 * d, -0.75 * d), (1.0 * d, -1.05 * d), (0.9 * d, -1.3 * d),
             (0.3 * d, -1.15 * d), (-0.42 * d, -0.7 * d)]
-    m.extrude([(x, z) for x, z in prof], 0.84 * d, plane='XZ', at=(cx, 0, zb))
-    m.box((0.05, 0.7 * d, 0.3 * d), at=(cx + 0.97 * d, 0, zb - 1.17 * d), rot=(0, -22, 0), mat="dark")
+    n.extrude([(x, z) for x, z in prof], 0.84 * d, plane='XZ', at=(cx, 0, zb))
+    n.box((0.05, 0.7 * d, 0.3 * d), at=(cx + 0.97 * d, 0, zb - 1.17 * d), rot=(0, -22, 0), mat="dark")
+    b.commit("spout_middle", bufs[1], parent=js[1])
+    b.commit("spout_lower", n, parent=js[2])
+    b.rig(b.empty("tip", at=(cx + 0.95 * d, 0, -D), parent=js[2]), name="tip")
     b.commit("spout", m)
     b.socket("inlet", at=(0, 0, 0))
     b.socket("outlet", at=(cx + 0.95 * d, 0, -D))

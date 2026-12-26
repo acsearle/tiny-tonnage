@@ -1,6 +1,6 @@
 PORT FAMILY: review fixes applied. All 4 major issues and 5 of the 6 minor ones are fixed (STS proportions only partly, and the container tint needs upstream); every show-config of both modules builds and was re-rendered and inspected.
 
-Files: `/Users/antony/projects/modular-vehicles/mvk/parts/port.py`, `/Users/antony/projects/modular-vehicles/mvk/vehicles/port.py`. Previews are in `/Users/antony/projects/modular-vehicles/out/previews/`; edge-pose sheets are in `/private/tmp/claude-501/s/575435718679/scratchpad/p2/`.
+Files: `mvk/parts/port.py`, `mvk/vehicles/port.py`. Previews are in `out/previews/`; edge-pose sheets are in `p2/`.
 
 Not checked: a tractor coupled to a real trailer (the clearance is from arithmetic only), and the yard gantries with a block placed on the `stack` socket (socket numbers only).
 

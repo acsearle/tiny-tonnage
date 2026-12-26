@@ -12,13 +12,15 @@ socket: to float a vessel put it at z = water level - sock(v, "waterline").z.
     V.Tug               harbour tug                  V.Tug.Pusher   river push boat
     V.Tow.River         push boat + lashed barges
 """
+from mathutils import Vector
 from mvk.core import assembly, vehicle, STD, sock, dims, coll_bounds
-from mvk.parts.marine import (hull_ship, superstructure_ship, funnel_ship, hatch_cover, crane_deck, crane_jib_rest,
+from mvk.parts.marine import (hull_ship, superstructure_ship, funnel_ship, hatch_cover, crane_jib_rest,
                               mast_ship, bollard, winch_mooring, anchor_windlass, lashing_bridge,
                               container_stack_bay, hull_barge, hull_tug, wheelhouse_tug, ship_layout,
                               ship_deck_half_breadth, bulk_hatch_layout, container_bay_layout, barge_hold)
 from mvk.parts.marine_extra import (hull_pusher, deckhouse_boat, winch_towing, deck_tank_trunk, container_iso_tint,
                                     hatch_cover_lite, hold_empty, wheelhouse_pilot, TINTS)
+from mvk.parts.special import crane_deck_rigged
 from mvk.parts.containers import container_iso_lite
 from mvk.parts.bodies import load_heap
 
@@ -110,6 +112,32 @@ def _ship_outfit(b, hull, hi, form, mast_h=12.0, side_xs=(), stern_winches=True)
             b.add(bol, at=(x, sy * y, st.z), name="bollard.side")
 
 
+def _smoke(b, at, rate=1.0, n=1):
+    name = "smoke" + (str(n) if n > 1 else "")
+    b.rig(b.empty(name, at=at), name=name, rate=rate)
+
+
+def _flag(b, at, h=3.0):
+    """Ensign staff at the stern, raked aft."""
+    x, y, z = at
+    top = (x - 0.25 * h, y, z + h)
+    m = b.buf()
+    m.tube((x, y, z), top, 0.03 + 0.015 * h, mat="white", segs=6)
+    b.commit("ensign_staff", m)
+    b.rig(b.empty("flag", at=top), name="flag")
+
+
+def _radar(b, at, k=1.0):
+    """Turning radar scanner on a pedestal."""
+    m, s = b.buf(), b.buf()
+    m.lathe([(0.32 * k, 0), (0.2 * k, 0.25 * k), (0.2 * k, 1.1 * k), (0.34 * k, 1.15 * k), (0.34 * k, 1.45 * k)], axis='Z', at=at,
+            mat="white", segs=8)
+    s.box((0.3 * k, 3.4 * k, 0.36 * k), at=(0, 0, 0.2 * k), mat="white")
+    s.box((0.32 * k, 3.0 * k, 0.1 * k), at=(0.01, 0, 0.2 * k), mat="red")
+    b.commit("radar", m)
+    b.commit("scanner", s, parent=b.joint("fan", "yaw", at=(at[0], at[1], at[2] + 1.45 * k), rate=120))
+
+
 def _ship_sockets(b, hull, form, waterline_z):
     D, B = form["depth"], form["beam"]
     b.socket("waterline", at=(0, 0, waterline_z))
@@ -151,7 +179,12 @@ def _bulk_ship(b, L, B, D, T, bow, hatches, geared, covers, house, funnel, lifeb
     hi = b.add(hull, name="hull")
     ss = superstructure_ship(wing_span=B, lifeboat=lifeboat, **house)
     si = b.attach(ss, to=hi, socket="superstructure")
-    b.attach(funnel_ship(**funnel), to=si, socket="funnel")
+    fn = funnel_ship(**funnel)
+    fi = b.attach(fn, to=si, socket="funnel")
+    _smoke(b, fi.matrix_basis @ sock(fn, "top") + Vector((0, 0, 1.0)), 1.2)
+    top, st = si.matrix_basis @ sock(ss, "bridge_top"), sock(hull, "stern")
+    _radar(b, (top.x + 0.2 * house["length"], 0, top.z), 1.0 if L > 130 else 0.75)
+    _flag(b, (-L / 2 + 0.8, 0, st.z), 4.0 if L > 130 else 3.0)
     hs, cranes = bulk_hatch_layout(L, B, D, T, bow, hatches=hatches, style=covers)
     n = len(hs)
     opened = set(_open_order(n)[:max(0, min(int(open_hatches), n))])
@@ -178,15 +211,16 @@ def _bulk_ship(b, L, B, D, T, bow, hatches, geared, covers, house, funnel, lifeb
         pitch = hs[1][0] - hs[0][0] if n > 1 else hs[0][1] + 7.0
         reach = round(pitch + 1.0, 1)                       # a stowed jib reaches past the next pedestal
         for k, x in enumerate(cranes):
+            tag = str(k + 1) if k else ""
             if k in opened or (k + 1) in opened:            # a crane next to an open hatch is working it
                 to_fwd = (k + 1) in opened
-                c = crane_deck(reach=reach, height=crane_h, luff=48.0, slew=(20.0 if to_fwd else 200.0))
+                c = crane_deck_rigged(reach=reach, height=crane_h, luff=48.0, slew=20.0 if to_fwd else -160.0, tag=tag)
                 b.add(c, at=(x, 0, D), name=f"crane.{k + 1}")
                 continue
             # stowed: jib level, slewed a little off the centreline so that it passes BESIDE the next crane
             # and its rest post stands on the cross-deck strip next to that crane (not on a hatch cover)
             sl = STOW_SLEW * (1 if k % 2 == 0 else -1)
-            c = crane_deck(reach=reach, height=crane_h, slew=sl)
+            c = crane_deck_rigged(reach=reach, height=crane_h, slew=sl, tag=tag)
             b.add(c, at=(x, 0, D), name=f"crane.{k + 1}")
             r = sock(c, "jib_rest")
             zb = lay["z_forecastle"] if x + r.x > lay["x_forecastle_break"] - 0.7 else D
@@ -201,7 +235,7 @@ def _bulk_ship(b, L, B, D, T, bow, hatches, geared, covers, house, funnel, lifeb
 @vehicle("Ship.Bulk", show=[{}, dict(open_hatches=2), dict(size='capesize', open_hatches=3)], tags=("marine",))
 def ship_bulk(b, size='handymax', open_hatches=0, cargo=True, laden=True, lifeboat='freefall'):
     """Bulk carrier (export port: ore / coal / grain).  P.Hull.Ship(style='bulk') + aft P.Superstructure.Ship
-    + P.Funnel.Ship + a row of P.HatchCover; the geared sizes carry P.Crane.Deck pedestal cranes between
+    + P.Funnel.Ship + a row of P.HatchCover; the geared sizes carry P.Crane.Deck.Rigged pedestal cranes between
     the hatches, plus foremast, anchor windlasses, mooring winches and bollards.
       size        LOA x beam x depth, draft   hatches            gear
       handysize   170 x 27    x 14,   9.5     5 folding          4 cranes
@@ -211,6 +245,7 @@ def ship_bulk(b, size='handymax', open_hatches=0, cargo=True, laden=True, lifebo
     Stowed cranes point forward with the jib level, slewed STOW_SLEW (8 deg) alternately to port and
     starboard, so each jib passes beside the next crane and lies in a P.Crane.JibRest post standing on the
     cross-deck strip next to that crane (the foremost one just ahead of hatch 1 / on the forecastle).
+    RIG: smoke, flag, fan (radar); geared ships slew / boom / hoist / tip, slew2 / boom2 ... counted from the stern.
     ORIGIN: keel (z=0) at midships on the centreline, bow +X.
     Extent: x +-LOA/2, y +-beam/2, z 0 .. ~depth + 21..29 (radar mast).
     Parameters: size; open_hatches (how many hatch covers are shown open: 2nd, 4th, ... first; on a geared
@@ -411,7 +446,10 @@ def ship_container(b, size='panamax', fill=0.9, seed=0, stacks='auto', laden=Tru
         b.add(ss, at=(x_house, 0, D), name="house")
     else:
         b.attach(ss, to=hi, socket="superstructure")
-    b.attach(fn, to=hi, socket="funnel_aft")
+    fi = b.attach(fn, to=hi, socket="funnel_aft")
+    _smoke(b, fi.matrix_basis @ sock(fn, "top") + Vector((0, 0, 1.0)), 1.6)
+    _radar(b, (x_house + sock(ss, "bridge_top").x + 0.2 * s["house"]["length"], 0, D + sock(ss, "bridge_top").z))
+    _flag(b, (-L / 2 + 0.8, 0, sock(hull, "stern").z), 4.0)
     for c, at, nm in deck:
         b.add(c, at=at, name=nm)
     _ship_outfit(b, hull, hi, form, mast_h=10.0)
@@ -449,6 +487,29 @@ def _barge_sockets(b, hull, waterline_z):
     b.socket("waterline", at=(0, 0, waterline_z))
 
 
+def _barge_marks(b, L, B, D, deck=False):
+    """Sheer line and draught marks on the sides, chevrons on the bow headlog; deck: timber mat with a hazard border."""
+    m, hd = b.buf(), min(0.9, 0.3 * D)
+    for sy in (1, -1):
+        m.box((L - 0.5, 0.03, 0.26), at=(0, sy * (B / 2 + 0.005), D - 0.74), origin='b', mat="trim")
+        for x in (0.28 * L, -0.38 * L):
+            for k in range(5):
+                m.box((0.30 if k % 2 else 0.55, 0.03, 0.12), at=(x, sy * (B / 2 + 0.005), D - 1.2 - 0.4 * k), origin='b', mat="trim")
+        for k in range(4):
+            y = 0.6 + 1.2 * k
+            if y + 0.95 < B / 2:
+                m.extrude([(sy * u, v) for u, v in ((y, D - hd + 0.06), (y + 0.45, D - hd + 0.06), (y + 0.95, D - 0.06), (y + 0.5, D - 0.06))],
+                          0.03, plane='YZ', at=(L / 2 + 0.11, 0, 0), mat="trim")
+    if deck:
+        hx, hy, n = L / 2 - 5.2, B / 2 - 1.3, 14
+        for i in range(n):
+            m.box((2 * hx / n - 0.08, 2 * hy, 0.06), at=(-hx + 2 * hx * (i + 0.5) / n, 0, D + 0.03), origin='b', mat="timber")
+        for s in (1, -1):
+            m.box((2 * hx, 0.18, 0.07), at=(0, s * (hy + 0.12), D + 0.03), origin='b', mat="accent")
+            m.box((0.18, 2 * hy + 0.42, 0.07), at=(s * (hx + 0.09), 0, D + 0.03), origin='b', mat="accent")
+    b.commit("marks", m)
+
+
 @vehicle("Barge.Hopper", show=[{}, dict(load=False), dict(length=76.5, beam=11.4, fill=0.6, seed=4)],
          tags=("marine",))
 def barge_hopper(b, length=60.0, beam=11.0, depth=4.0, load=True, fill=0.8, seed=0):
@@ -471,6 +532,7 @@ def barge_hopper(b, length=60.0, beam=11.0, depth=4.0, load=True, fill=0.8, seed
               at=(xc, 0, zf + skirt), name="cargo")
     _barge_sockets(b, hull, sock(hull, "waterline").z * (0.3 + 0.7 * min(1.0, fill)) if load and fill > 0
                    else BARGE_LIGHT_DRAFT)
+    _barge_marks(b, length, beam, depth)
     b.socket("load", at=tuple(sock(hull, "hold")))
 
 
@@ -511,7 +573,8 @@ def barge_deck(b, length=60.0, beam=11.0, depth=4.0, load='containers', tiers=2,
                           name=f"bay.{i + 1}.row.{j + 1}")
                     n_box += h
     _barge_sockets(b, hull, sock(hull, "waterline").z if n_box else BARGE_LIGHT_DRAFT)
-    b.socket("load", at=(0, 0, z0))
+    _barge_marks(b, L, B, depth, deck=load == 'none')
+    b.socket("load", at=(0, 0, z0 + (0.04 if load == 'none' else 0)))
 
 
 @vehicle("Barge.Tank", show=[{}], tags=("marine",))
@@ -529,6 +592,7 @@ def barge_tank(b, length=60.0, beam=11.0, depth=4.0, laden=True):
     tl = round(L - 2 * BARGE_END_CLEAR - 1.0, 1)             # trunk between the end bollards
     tr = deck_tank_trunk(length=tl, width=round(B - 2.6, 1), tanks=max(3, int(round(tl / 7.5))))
     b.add(tr, at=(0, 0, dk.z), name="trunk")
+    _barge_marks(b, L, B, depth)
     _barge_sockets(b, hull, sock(hull, "waterline").z if laden else BARGE_LIGHT_DRAFT)
     for nm in ("manifold_l", "manifold_r"):
         p = sock(tr, nm)
@@ -569,6 +633,12 @@ def tug(b, length=28.0, beam=10.0):
     m.pipe([p_lead, (tow.x, 0.0, tow.z + 0.1), p_staple], 0.05, mat="dark", segs=5)
     m.cyl(0.22, 0.12, axis='Y', at=(p_staple[0], 0, p_staple[2] + 0.05), segs=8, mat="metal")       # staple eye
     b.commit("tow_wire", m)
+    hx, hw, hz = 0.3 * round(0.3 * L, 1), 0.27 * round(0.6 * B, 1), 2.62 + 3.4                 # its twin funnels
+    for n, sy in ((1, 1), (2, -1)):
+        _smoke(b, (seat.x - hx - 0.4, seat.y + sy * hw, seat.z + hz + 0.6), 0.5, n)
+    top = seat + sock(wh, "top")
+    _radar(b, (top.x + 0.7, 0, top.z), 0.6)
+    _flag(b, (-L / 2 + 0.9, 0, dk.z + 0.9), 2.2)
     b.socket("waterline", at=(0, 0, round(0.85 * dk.z, 2)))
     b.socket("deck", at=tuple(dk))
     b.socket("tow_aft", at=tuple(tow))
@@ -624,6 +694,10 @@ def tug_pusher(b, length=32.0, beam=11.0, tiers=1):
     fs = funnel_ship(height=round(3.4 + (z - z_roof1), 1), length=1.8, width=1.2, pipes=1)
     for sy, sn in ((1, "l"), (-1, "r")):
         b.add(fs, at=(aft + 2.0, sy * 0.27 * wd1, z_roof1), name="stack." + sn)
+        t = sock(fs, "top")
+        _smoke(b, (aft + 2.0 + t.x, sy * 0.27 * wd1, z_roof1 + t.z + 0.6), 0.5, 1 if sy > 0 else 2)
+    _radar(b, (xp + 1.0, 0, z + sock(ph, "top").z), 0.6)
+    _flag(b, (-L / 2 + 0.5, 0, sock(hull, "stern").z), 2.2)
     wm = winch_mooring(drums=1)
     for sn in ("l", "r"):
         b.attach(wm, to=hi, socket="winch_" + sn, name="winch." + sn)

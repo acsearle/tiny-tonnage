@@ -55,7 +55,7 @@ def _underrun(m, x, bar_z, top_z, width=2.4, hanger_y=0.39, lights=True):
         m.beam((xb, y, top_z), (xb, y, bar_z), 0.08, 0.10, mat="body", up=(1, 0, 0))
         m.beam((xb + 0.02, y, bar_z + 0.03), (xb + 0.5, y, top_z - 0.03), 0.06, 0.06, mat="body")
         if lights:
-            m.box((0.07, 0.42, 0.14), at=(xb - 0.02, s * (width / 2 - 0.26), bar_z + 0.15), mat="accent")
+            m.box((0.07, 0.42, 0.14), at=(xb - 0.02, s * (width / 2 - 0.26), bar_z + 0.15), mat="red")
             m.box((0.05, 0.05, 0.10), at=(xb, s * (width / 2 - 0.26), bar_z + 0.05), mat="body")
     if lights:
         m.box((0.03, 0.52, 0.12), at=(x - 0.135, 0, bar_z), mat="body")        # number plate
@@ -620,7 +620,7 @@ def chassis_trailer_lowbed(b, length=14.5, well=5.7, kingpin_setback=1.0, well_z
     # tail: marker board with lights, folded ramp stubs, underrun bar
     m.box((0.05, W - 0.06, 0.16), at=(tail - 0.025, 0, zr - 0.30), origin='b', mat="metal")
     for s in (1, -1):
-        m.box((0.04, 0.40, 0.12), at=(tail - 0.06, s * (W / 2 - 0.30), zr - 0.28), origin='b', mat="accent")
+        m.box((0.04, 0.40, 0.12), at=(tail - 0.06, s * (W / 2 - 0.30), zr - 0.28), origin='b', mat="red")
         m.box((0.08, 0.50, 0.60), at=(tail + 0.06, s * 0.78, zr), origin='b', mat="metal")
         m.box((0.10, 0.08, 0.22), at=(tail + 0.05, s * 0.39, zr - 0.52), origin='b', mat="body")
     m.box((0.10, W - 0.2, 0.12), at=(tail + 0.05, 0, zr - 0.58), mat="metal")

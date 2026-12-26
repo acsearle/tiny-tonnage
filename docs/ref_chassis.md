@@ -1,8 +1,8 @@
-CHASSIS FAMILY REFERENCE - /Users/antony/projects/modular-vehicles/mvk/parts/chassis.py (all 30 show-configs build, 96-1708 tris)
+CHASSIS FAMILY REFERENCE - mvk/parts/chassis.py (all 30 show-configs build, 96-1708 tris)
 
 All review issues are addressed (blocker, 7 majors, 7 minors). Fit was checked with trial rigs and a mesh-overlap check against the current sibling parts: only intended contacts remain. Sibling modules changed while I worked (cabs, wheels, bodies), so the haul frame and truck rail ends follow their CURRENT state, not the review's.
 
-Rig script: /private/tmp/claude-501/s/575435718679/scratchpad/cz/rig2.py; rig renders (Haul.png, HaulBare.png, SemiSkeletal.png, Semi20.png, Semi2x20.png, SemiLowbed.png, SemiFlat.png, Rigid.png, Wagons.png, SPMT.png) are in the same folder.
+Rig script: cz/rig2.py; rig renders (Haul.png, HaulBare.png, SemiSkeletal.png, Semi20.png, Semi2x20.png, SemiLowbed.png, SemiFlat.png, Rigid.png, Wagons.png, SPMT.png) are in the same folder.
 
 ## Conventions
 - TRUCK origin: centreline, x=0 at front axle, z=0 at rail top (mount at z=STD FRAME_TOP=1.02).

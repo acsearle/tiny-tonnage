@@ -1,6 +1,6 @@
 STRUCTURES FAMILY - REVIEW FIXES DONE. Reference for assemblers (all items build; 60 show-configs re-rendered and inspected, 29 extreme parameter sets stress-built without error).
 
-Files: /Users/antony/projects/modular-vehicles/mvk/parts/structures.py, /Users/antony/projects/modular-vehicles/mvk/parts/bulk.py, /Users/antony/projects/modular-vehicles/mvk/assemblies/booms.py. Previews in /Users/antony/projects/modular-vehicles/out/previews/.
+Files: mvk/parts/structures.py, mvk/parts/bulk.py, mvk/assemblies/booms.py. Previews in out/previews/.
 
 ## Changes that affect callers (read first)
 - P.Leg.Portal: new param `bogie_wheels=4` (0|2|4|8); `sill_z` now defaults to None (= pin height + 0.4). Sockets `bogie_a`/`bogie_b` MOVED from the sill underside to the bogie PIN CENTRE (z 1.2/1.6/2.1), so `b.attach(bogie_cranerail(wheels=4), to=leg, socket="bogie_a", child_socket="pivot")` fits exactly. With bogie_wheels=0 they are at ground level.

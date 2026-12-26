@@ -1,0 +1,11 @@
+[
+{"id": "bwe", "group": "bulk", "name": "Bucket-wheel excavator", "item": "V.BucketWheelExcavator", "brain": "boom", "speed": 0.1, "radius": 50, "paints": ["machine-white", "machine-yellow", "machine-blue", "machine-orange"]},
+{"id": "bwe-compact", "group": "bulk", "name": "Bucket-wheel excavator, compact", "item": "V.BucketWheelExcavator(boom_length=30,wheel_d=9,discharge_length=32)", "brain": "boom", "speed": 0.1, "radius": 40, "paints": ["machine-yellow", "machine-white", "machine-blue", "machine-orange"]},
+{"id": "spreader", "group": "bulk", "name": "Overburden spreader", "item": "V.Spreader", "brain": "boom", "speed": 0.1, "radius": 50, "paints": ["machine-white", "machine-yellow", "machine-blue", "machine-orange"]},
+{"id": "stacker-reclaimer", "group": "bulk", "name": "Stacker-reclaimer", "item": "V.StackerReclaimer", "brain": "boom", "speed": 0.5, "paints": ["machine-yellow", "machine-blue", "machine-white", "machine-green"]},
+{"id": "reclaimer", "group": "bulk", "name": "Bucket-wheel reclaimer", "item": "V.StackerReclaimer(tripper=False,luff=-4)", "brain": "boom", "speed": 0.5, "paints": ["machine-blue", "machine-yellow", "machine-white", "machine-green"]},
+{"id": "stacker", "group": "bulk", "name": "Stacker", "item": "V.Stacker", "brain": "boom", "speed": 0.5, "paints": ["machine-green", "machine-yellow", "machine-blue", "machine-white"]},
+{"id": "stacker-boom", "group": "bulk", "name": "Stacker, boom only", "item": "V.Stacker(tripper=False)", "brain": "boom", "speed": 0.5, "paints": ["machine-orange", "machine-yellow", "machine-blue", "machine-white"]},
+{"id": "ship-loader", "group": "bulk", "name": "Ship loader", "item": "V.ShipLoader", "brain": "boom", "speed": 0.4, "paints": ["machine-blue", "machine-yellow", "machine-white", "machine-red"]},
+{"id": "ship-loader-boom", "group": "bulk", "name": "Ship loader, boom only", "item": "V.ShipLoader(tripper=False)", "brain": "boom", "speed": 0.4, "paints": ["machine-white", "machine-blue", "machine-yellow", "machine-red"]}
+]

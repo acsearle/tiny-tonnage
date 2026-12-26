@@ -11,8 +11,9 @@ Conventions used throughout this module
     in the docstring.
 All pin positions are available as sockets so that mvk/assemblies/arms.py can solve the linkages.
 """
-from math import sin, cos, radians, degrees, atan2, sqrt, pi, asin
-from mvk.core import part, STD, MeshBuf
+from math import sin, cos, radians, tan, degrees, atan2, sqrt, pi, asin
+from mathutils import Vector
+from mvk.core import part, STD, MeshBuf, local_matrix
 
 
 # ----------------------------------------------------------------------------------------------
@@ -37,6 +38,47 @@ def _unit(p):
 def _left(u): return (-u[1], u[0])
 def _xz(p, y=0.0): return (p[0], y, p[1])
 def _sc(pts, k): return [(x * k, z * k) for x, z in pts]
+
+
+# -- rigging helpers, shared with mvk/assemblies/arms.py and mvk/vehicles/crawler.py --------------
+def _cylinder(b, name, p0, p1, r, lengths, on0, on1, ys=(0.0,), mat="body"):
+    """Hydraulic cylinder as two rigid objects that slide in each other: `<name>_barrel` pinned to object
+    `on0` at p0 and `<name>_rod` pinned to `on1` at p1, each aimed at the other's pin.  `lengths` samples
+    the pin-to-pin distance over the working range; ys = lateral positions (a pair moves as one)."""
+    lo, hi = min(lengths), max(lengths)
+    barrel = 0.90 * lo
+    rod = min(hi - barrel + 0.08 * lo, 0.97 * lo)
+    mb, mr = b.buf(), b.buf()
+    for y in ys:
+        mb.tube((0, y, 0), (barrel, y, 0), r, mat=mat)
+        mb.tube((barrel - 0.08, y, 0), (barrel, y, 0), r * 1.2, mat="metal")
+        mr.tube((0, y, 0), (rod, y, 0), r * 0.55, mat="metal")
+        for m in (mb, mr):
+            m.cyl(r * 1.25, r * 1.7, axis='Y', at=(0, y, 0), segs=8, mat="metal")
+    b.aimed(name + "_barrel", mb, _xz(p0), _xz(p1), name + "_rod", parent=on0)
+    b.aimed(name + "_rod", mr, _xz(p1), _xz(p0), name + "_barrel", parent=on1)
+
+
+def _frame(b, name):
+    """Fixed node at the item's origin.  Parent the moving parts of an item to it if the item may be placed scaled:
+    rams and circles are solved in the space of their parent, so that has to carry the scale."""
+    return b.rig(b.empty(name), name=name)
+
+
+def _pin(b, name, at, parent):
+    """Named point (x, z) or (x, y, z) in the space of `parent`, for others to aim at."""
+    return b.rig(b.empty(name, at=at if len(at) == 3 else _xz(at), parent=parent), name=name)
+
+
+def _plumb(b, name, joint, pin, parent):
+    """Empty that rides on point `pin` (x, z) of a pitch joint without turning with it: hooks, grabs, level
+    carriages.  It is the corner of a triangle whose other corners are the hinge and a point beside the pin."""
+    jname = joint.name.split("joint.")[-1]
+    L = _len(pin)
+    r = min(2.0, 0.5 * L)
+    _pin(b, name + "_ref", _add(pin, _mul(_left(_unit(pin)), r)), joint)
+    at = local_matrix(parent).inverted() @ (local_matrix(joint) @ Vector(_xz(pin)))
+    return b.rig(b.empty(name, at=at, parent=parent), name=name, circles=[[jname, L], [name + "_ref", r]], side=-1)
 
 
 def _offset_path(path, t):
@@ -178,6 +220,11 @@ def boom_excavator(b, length=5.7):
         m.extrude([p0, p1, _add(pin, _mul(u1, 0.1 * s)), _add(pin, _mul(n1, 0.1 * s)),
                    _add(pin, _mul(u1, -0.1 * s))], 0.05 * s, plane='XZ', at=(0, sy * 0.15 * s, 0))
     _boss(m, pin, 0.07 * s, 0.40 * s)
+    # paint band along the flanks of the front leg
+    for sy in (-1, 1):
+        m.extrude([_add(_add(Cm, _mul(u1, 0.75 * s)), _mul(n1, 0.17 * s)), _add(_add(Cm, _mul(u1, 0.95 * s)), _mul(n1, -0.17 * s)),
+                   _add((L, 0), _add(_mul(u1, -0.75 * s), _mul(n1, -0.09 * s))), _add((L, 0), _add(_mul(u1, -0.9 * s), _mul(n1, 0.09 * s)))],
+                  0.02 * s, plane='XZ', at=(0, sy * (w / 2 + 0.005 * s), 0), mat="trim")
     # hose run along the top of the front leg
     q0 = _add(_add(Cm, _mul(u1, 0.9 * s)), _mul(n1, 0.40 * s))
     q1 = _add((L, 0), _add(_mul(u1, -0.6 * s), _mul(n1, 0.24 * s)))
@@ -315,6 +362,10 @@ def boom_shovel(b, length=7.0):
                    _add(_add(Cm, _mul(u1, 1.7 * s)), _mul(n1, 0.36 * s)), _add(_add(Cm, _mul(u1, 1.3 * s)), _mul(n1, -0.50 * s)),
                    _add(Cm, _mul(nm, -0.58 * s)), _add(_add(Cm, _mul(u0, -1.3 * s)), _mul(n0, -0.50 * s))],
                   0.06 * s, plane='XZ', at=(0, sy * (wb / 2 + 0.03 * s), 0))
+        # paint band along it
+        mid = [_add(_add(Cm, _mul(u0, -1.45 * s)), _mul(n0, 0.18 * s)), _add(Cm, _mul(nm, 0.28 * s)),
+               _add(_add(Cm, _mul(u1, 1.45 * s)), _mul(n1, 0.14 * s))]
+        m.extrude(_strip(mid, -0.34 * s), 0.03 * s, plane='XZ', at=(0, sy * (wb / 2 + 0.07 * s), 0), mat="trim")
     # flange (cover) plates, 0.1 m proud of the webs each side
     m.extrude(_strip([ct] + top[1:5], -0.09 * s), w, plane='XZ')
     m.extrude(_strip(bot[:4] + [cb], -0.09 * s), w, plane='XZ')
@@ -513,37 +564,64 @@ def _hanger(m, z1, r=0.2):
     m.lathe([(r * 0.7, -0.22), (r, -0.30), (r, z1 + 0.06), (r * 1.25, z1 + 0.06), (r * 1.25, z1)], axis='Z', segs=12)
 
 
+def _claws(b, root, claw, n, piv, swing, opening, ram, lug, r):
+    """The n claws of a grapple round its axis, with a cylinder each.  claw(m, T) models a closed one about its pivot;
+    T turns a point (radius, z) into the claw's own frame.  One joint `grab` works them all: a slide on the axis which
+    every claw is aimed at.  0 = half open, max = closed, min = fully open.
+    piv = pivot, ram = cylinder pin on the head, lug = cylinder pin on the claw from its pivot; swing in degrees."""
+    top = piv[0] * tan(radians(swing / 2))
+    dz = piv[0] * tan(radians(swing * (0.5 - opening)))
+    a0 = 180.0 - swing / 2                               # direction pivot -> slide when closed
+
+    def T(p):
+        return _rot(p, -a0)
+
+    def on(parent, name, buf, at, to, target):           # as Builder.aimed, but at and to in the parent's space
+        ob = b.aimed(name, buf, at, to, target)
+        ob.parent = parent
+        return ob
+    axis = b.rig(b.empty("grab_axis", at=(0, 0, piv[1]), parent=root), name="grab_axis")
+    b.joint("grab", "up", at=(0, 0, dz), parent=axis, min=-round(top, 4), max=round(top, 4), rate=0.2)
+    lens = [_len(_sub(_add(piv, _rot(lug, swing * i / 6)), ram)) for i in range(7)]
+    lo, hi = min(lens), max(lens)
+    mc, mb, mr = b.buf(), b.buf(), b.buf()
+    claw(mc, T)
+    mb.tube((0, 0, 0), (0.88 * lo, 0, 0), r)
+    mr.tube((0, 0, 0), (min(hi - 0.8 * lo, 0.97 * lo), 0, 0), r * 0.55)
+    q = _add(piv, _rot(lug, swing * opening))
+    ram_in = _rot(_sub(ram, piv), -(a0 + swing * opening))
+    for i in range(n):
+        side = b.rig(b.empty(f"claw_side{i}", rot=(0, 0, 360.0 * i / n), parent=root), name=f"claw_side{i}")
+        mc = on(side, f"claw{i}", mc, _xz(piv), (0, 0, piv[1] + dz), "grab")
+        mb = on(side, f"claw_ram{i}", mb, _xz(ram), _xz(q), f"claw_rod{i}")
+        mr = on(mc, f"claw_rod{i}", mr, _xz(T(lug)), _xz(ram_in), f"claw_ram{i}")
+
+
 @part("Grapple.OrangePeel", show=[{}, dict(opening=0.0), dict(tines=4, opening=1.0)])
 def grapple_orange_peel(b, tines=5, opening=0.6):
     """Free-hanging orange-peel (scrap) grapple, ~0.8 m3: suspension link, rotator, central column with a
     star head, 4-5 curved pointed tines each with its own cylinder.
     ORIGIN: top suspension pin (stick "tip"); the grapple hangs along -Z (do not rotate it with the stick).
+    RIG: grab = slide that works all tines: +0.2146 closed, 0 half open, -0.2146 fully open.
     Parameters: tines = 4 or 5; opening = 0 closed (tips meet under the column) .. 1 fully open.
     Extent: closed d 2.2, z -2.48..0.09; default d 2.9, z -2.44; fully open d 3.4, z -2.16.   Sockets: "grab" centre of the claws."""
+    root = _frame(b, "grab_frame")
     m = b.buf()
     _hanger(m, -0.62)
     m.lathe([(0.17, -0.62), (0.17, -1.55), (0.0, -1.62)], axis='Z', segs=10)
     m.lathe([(0.2, -0.66), (0.52, -0.78), (0.52, -0.92), (0.2, -0.98)], axis='Z', segs=tines * 2, smooth=False)
-    piv = (0.44, -0.86)
-    ang = 52.0 * max(0.0, min(1.0, opening))
+    b.commit("grapple", m, parent=root)
     path = [(0.0, 0.0), (0.40, -0.12), (0.62, -0.55), (0.55, -1.02), (0.20, -1.42), (-0.38, -1.62)]
     wid = [0.30, 0.56, 0.66, 0.54, 0.32, 0.05]
     inner = _offset_path(path, -0.06)
     inner[-1] = _add(path[-1], (0.0, 0.03))
-    outer = [_add(piv, _rot(p, ang)) for p in path]
-    inner = [_add(piv, _rot(p, ang)) for p in inner]
-    ram_tip = _add(piv, _rot((0.60, -0.42), ang))
-    for i in range(tines):
-        phi = 2 * pi * i / tines
-        er = (cos(phi), sin(phi)); et = (-sin(phi), cos(phi))
 
-        def P(q, t=0.0):
-            return (er[0] * q[0] + et[0] * t, er[1] * q[0] + et[1] * t, q[1])
-        m.loft([[P(o, -wd / 2), P(o, wd / 2), P(n, wd / 2), P(n, -wd / 2)] for o, n, wd in zip(outer, inner, wid)])
-        m.cyl(0.06, 0.4, axis='Y', at=P(piv), rot=(0, 0, degrees(phi)), segs=8, mat="metal")
-        m.ram(P((0.30, -0.42)), P(ram_tip), 0.065)
-        m.beam(P(_add(piv, _rot((0.42, -0.2), ang))), P(_add(ram_tip, _rot((0.07, 0), ang))), 0.08, 0.1)
-    b.commit("grapple", m)
+    def tine(m, T):
+        m.loft([[_xz(T(o), -wd / 2), _xz(T(o), wd / 2), _xz(T(n), wd / 2), _xz(T(n), -wd / 2)]
+                for o, n, wd in zip(path, inner, wid)])
+        m.cyl(0.06, 0.4, axis='Y', segs=8, mat="metal")
+        m.beam(_xz(T((0.42, -0.2))), _xz(T((0.67, -0.42))), 0.08, 0.1)
+    _claws(b, root, tine, tines, (0.44, -0.86), 52.0, max(0.0, min(1.0, opening)), (0.30, -0.42), (0.60, -0.42), 0.065)
     b.socket("grab", at=(0, 0, -2.2))
 
 
@@ -552,29 +630,30 @@ def grapple_clamshell(b, width=1.3, opening=0.35):
     """Free-hanging hydraulic clamshell bucket for bulk material (~1.5 m3): suspension link, rotator, head
     beam, two hollow shells closing on a toothless lip, two cylinders.
     ORIGIN: top suspension pin; hangs along -Z; the shells open along +-X.
+    RIG: grab = slide that works both shells: +0.1514 closed, 0 half open, -0.1514 fully open.
     Parameters: width (across Y, 1.3 m); opening 0 closed .. 1 fully open.
     Extent: default x +-1.26, y +-0.69, z -2.37..0.09; fully open x +-1.45, z -2.14.   Sockets: "grab"."""
+    root = _frame(b, "grab_frame")
     m = b.buf()
     _hanger(m, -0.6)
     m.box((1.0, width * 0.6, 0.3), at=(0, 0, -0.75))
-    ang = 48.0 * max(0.0, min(1.0, opening))
     piv = (0.34, -0.92)
+    for sx in (1, -1):
+        m.cyl(0.07, width * 0.7, axis='Y', at=(piv[0] * sx, 0, piv[1]), segs=8, mat="metal")
+    b.commit("clamshell", m, parent=root)
     shell = [(-0.34, -1.40), (0.30, -1.22), (0.72, -0.80), (0.82, -0.30), (0.74, 0.0)]     # rel. pivot, +X half
     side = shell + [(0.0, 0.08), (-0.34, -0.55)]
-    for sx in (1, -1):
-        def T(p):
-            q = _add(piv, _rot(p, ang))
-            return (q[0] * sx, q[1])
+    lug = (0.70, -0.12)
+
+    def half(m, T):
         m.extrude([T(p) for p in _strip(shell, 0.05)], width, plane='XZ')
         for sy in (-1, 1):
             m.extrude([T(p) for p in side], 0.04, plane='XZ', at=(0, sy * (width / 2 + 0.02), 0))
-        m.cyl(0.07, width * 0.7, axis='Y', at=(piv[0] * sx, 0, piv[1]), segs=8, mat="metal")
-        lip = T((-0.34, -1.38))
-        m.box((0.1, width + 0.08, 0.05), at=(lip[0], 0, lip[1]), rot=(0, sx * (ang - 15), 0), mat="metal")
-        r1 = T((0.70, -0.12))
-        m.ram((0.12 * sx, 0, -0.66), (r1[0], 0, r1[1]), 0.07)
-        m.beam((r1[0], -width / 2, r1[1]), (r1[0], width / 2, r1[1]), 0.12, 0.12)
-    b.commit("clamshell", m)
+        a, c = T((-0.39, -1.38)), T((-0.29, -1.36))
+        m.beam(_xz(a), _xz(c), width + 0.08, 0.05, mat="metal")
+        r1 = T(lug)
+        m.beam(_xz(r1, -width / 2), _xz(r1, width / 2), 0.12, 0.12)
+    _claws(b, root, half, 2, piv, 48.0, max(0.0, min(1.0, opening)), (0.12, -0.66), lug, 0.07)
     b.socket("grab", at=(0, 0, -2.2))
 
 
@@ -817,51 +896,50 @@ def ripper_dozer(b, shanks=1, lift=1.0):
     lowest point of the shank 0.41 / 0.46 m above ground).
     Extent (1 shank, lift 1): x -1.65..0.10, y +-0.70 (3 shanks +-1.20), z -0.39..1.81;
     lift 0: x -1.75..0.10, z -1.40..1.07.
+    RIG: ripper = lower links: -32 raised .. +20 in the ground; the carriage stays level.
     Sockets: "tip" point of the centre shank."""
-    lift = max(0.0, min(1.0, lift))
-    phi = -20.0 + 52.0 * lift
+    phi = -20.0 + 52.0 * max(0.0, min(1.0, lift))
     ll = 1.15; hh = 0.85
     bw = 2.4 if shanks >= 3 else 1.3
     ly = 0.5
-
-    def lower(ph):
-        return (-ll * cos(radians(ph)), ll * sin(radians(ph)))
-
-    def ram_pins(ph):
-        q = lower(ph)
-        return (-0.02, hh + 0.05), (q[0] + 0.08, q[1] + 0.12)
-    lo = lower(phi)
-    r0, r1 = ram_pins(phi)
-    barrel = 0.9 * min(_len(_sub(*ram_pins(-20.0 + 52.0 * i / 6))) for i in range(7))
-    frac = max(0.3, min(0.93, barrel / _len(_sub(r1, r0))))
-    m = b.buf()
+    root = _frame(b, "ripper_frame")
+    links = b.joint("ripper", "pitch", rot=(0, phi, 0), parent=root, min=-32, max=20, rate=12)
+    tool = _plumb(b, "ripper_tool", links, (-ll, 0), root)
+    m, lk, tb, up = b.buf(), b.buf(), b.buf(), b.buf()
     for sy in (-1, 1):
         y = sy * ly
         # mounting bracket on the tractor
         m.extrude([(0.06, -0.22), (0.06, hh + 0.22), (-0.08, hh + 0.16), (-0.16, hh), (-0.08, hh - 0.2),
                    (-0.08, 0.2), (-0.16, 0.0), (-0.08, -0.18)], 0.34, plane='XZ', at=(0, y, 0))
-        m.beam((0, y, 0), _xz(lo, y), 0.26, 0.16, up=(0, 1, 0))
-        m.beam((0, y, hh), (lo[0], y, lo[1] + hh), 0.18, 0.14, up=(0, 1, 0))
+        lk.beam((0, y, 0), (-ll, y, 0), 0.26, 0.16, up=(0, 1, 0))
+        up.beam((0, y, 0), (ll, y, 0), 0.18, 0.14, up=(0, 1, 0))
         for z in (0, hh):
             m.cyl(0.1, 0.4, axis='Y', at=(0, y, z), segs=8, mat="metal")
-            m.cyl(0.1, 0.3, axis='Y', at=(lo[0], y, lo[1] + z), segs=8, mat="metal")
-        m.ram(_xz(r0, sy * 0.2), _xz(r1, sy * 0.2), 0.085, frac=frac)
+            tb.cyl(0.1, 0.3, axis='Y', at=(0, y, z), segs=8, mat="metal")
     m.box((0.1, 2 * ly, hh * 0.7), at=(0.02, 0, hh / 2))
-    # carriage (tool beam)
-    m.extrude([(lo[0] + 0.16, lo[1] - 0.2), (lo[0] + 0.14, lo[1] + hh + 0.16), (lo[0] - 0.16, lo[1] + hh + 0.16),
-               (lo[0] - 0.62, lo[1] + 0.42), (lo[0] - 0.66, lo[1] - 0.2)], 2 * ly - 0.2, plane='XZ')
-    m.box((0.62, bw, 0.5), at=(lo[0] - 0.36, 0, lo[1] + 0.06))
+    b.commit("mount", m, parent=root)
+    b.commit("links", lk, parent=links)
+    # carriage (tool beam) with the shanks
+    tb.extrude([(0.16, -0.2), (0.14, hh + 0.16), (-0.16, hh + 0.16), (-0.62, 0.42), (-0.66, -0.2)], 2 * ly - 0.2, plane='XZ')
+    tb.box((0.62, bw, 0.5), at=(-0.36, 0, 0.06))
     big = 1.0 if shanks >= 3 else 1.05
     shank = [(-0.20, 1.05), (0.14, 1.05), (0.14, -0.25), (0.20, -0.62), (0.52, -0.92), (0.50, -1.02), (0.12, -0.98),
              (-0.12, -0.72), (-0.20, -0.30)]
     ys = [0.0] if shanks < 3 else [-(bw / 2 - 0.2), 0.0, bw / 2 - 0.2]
-    cx, cz = lo[0] - 0.40, lo[1] + 0.1
+    cx, cz = -0.40, 0.1
     for y in ys:
-        m.extrude([(cx + x * big, cz + z * big) for x, z in shank], 0.1 * big, plane='XZ', at=(0, y, 0))
-        m.extrude([(cx + x * big, cz + z * big) for x, z in [(0.26, -0.70), (0.56, -0.92), (0.52, -1.05), (0.2, -0.98)]],
-                  0.13 * big, plane='XZ', at=(0, y, 0), mat="metal")
-    b.commit("ripper", m)
-    b.socket("tip", at=(cx + 0.54 * big, 0, cz - 0.98 * big))
+        tb.extrude([(cx + x * big, cz + z * big) for x, z in shank], 0.1 * big, plane='XZ', at=(0, y, 0))
+        tb.extrude([(cx + x * big, cz + z * big) for x, z in [(0.26, -0.70), (0.56, -0.92), (0.52, -1.05), (0.2, -0.98)]],
+                   0.13 * big, plane='XZ', at=(0, y, 0), mat="metal")
+    b.commit("carriage", tb, parent=tool)
+    # upper links and lift cylinders
+    lo = _rot((-ll, 0), -phi)
+    _pin(b, "ripper_pin", (0, hh), tool)
+    b.aimed("ripper_upper", up, (0, 0, hh), _xz(_add(lo, (0, hh))), "ripper_pin", parent=root)
+    r0, r1 = (-0.02, hh + 0.05), (0.08, 0.12)
+    _cylinder(b, "ripper_ram", r0, _add(lo, r1), 0.085,
+              [_len(_sub(_add(_rot((-ll, 0), 20.0 - 52.0 * i / 8), r1), r0)) for i in range(9)], root, tool, ys=(-0.2, 0.2), mat="metal")
+    b.socket("tip", at=(lo[0] + cx + 0.54 * big, 0, lo[1] + cz - 0.98 * big))
 
 
 # ==============================================================================================

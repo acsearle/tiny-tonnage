@@ -100,7 +100,7 @@ def frame_loco(b, length=21.2, width=3.1, deck_z=1.72, bogie_centres=None, bogie
                 for y in (0.46, 0.38 + wf):
                     m.box((0.05, 0.05, 0.14), at=(s * (hx + 0.02), sy * y, 0.28), origin='b')
         for sy in (1, -1):
-            _end(m, sy * 0.72, sy * 0.98, zt - 0.34, zt - 0.16, s * hx, s, mat="glass", t=0.05)   # ditch light
+            _end(m, sy * 0.72, sy * 0.98, zt - 0.34, zt - 0.16, s * hx, s, mat="lens", t=0.05)   # ditch light
             # step well: three treads between two stile plates
             xa, xb = hx - 0.10, hx - 0.68
             for i in range(3):
@@ -208,14 +208,14 @@ def hood_loco(b, length=14.0, style='long', height=None, width=None, deck_w=3.1,
             m.box((0.85, 0.50, 0.22), at=(xs, 0, H + 0.05), origin='b', mat="metal", taper=(0.8, 0.8))
             m.box((0.50, 0.26, 0.03), at=(xs, 0, H + 0.27), origin='b', mat="dark")
         # far end: twin headlight, door
-        _end(m, -0.20, 0.20, H - 0.36, H - 0.18, -hl, -1, mat="glass", t=0.04)
+        _end(m, -0.20, 0.20, H - 0.36, H - 0.18, -hl, -1, mat="lens", t=0.04)
         if wings:
             _end(m, -0.32, 0.32, 0.10, min(1.95, H - 0.75), -hl, -1, mat="dark", t=0.015)
     else:
         sl = min(0.45, L * 0.3)
         m.extrude([(-hl, 0), (hl, 0), (hl, H - 0.26), (hl - sl, H), (-hl, H)], Wd, plane='XZ')
         _end(m, -0.34, 0.34, 0.08, H - 0.42, hl, 1, mat="dark", t=0.015)                   # nose door
-        _end(m, -0.22, 0.22, H - 0.36, H - 0.30 + 0.12, hl, 1, mat="glass", t=0.05)        # twin headlight
+        _end(m, -0.22, 0.22, H - 0.36, H - 0.30 + 0.12, hl, 1, mat="lens", t=0.05)        # twin headlight
         for sy in (1, -1):
             _side(m, hl - sl - 0.55, hl - sl - 0.20, H - 0.42, H - 0.12, sy * hw, t=0.03)  # sand filler
             if L > 2.6:

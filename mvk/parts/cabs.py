@@ -197,6 +197,7 @@ def cab_truck_conventional(b, sleeper=0.0, stacks=True):
             + _arc(0, AXZ, ARCH_R, 191, -9, 10))
     f.extrude(prof, 0.68, plane='XZ', at=(0, 0.88, 0))
     f.box((0.16, 0.3, 0.2), at=(0.78, 0.9, -0.12), mat="metal")
+    f.box((0.02, 0.24, 0.14), at=(0.865, 0.9, -0.12), mat="lens")
     # cab-side fuel tank with step plates (under the door)
     f.cyl(0.31, 1.05, axis='X', at=(-1.425, 0.86, -0.24), mat="metal", segs=12)
     f.box((0.7, 0.26, 0.04), at=(-1.25, 1.07, -0.02), mat="dark")
@@ -318,7 +319,7 @@ def cab_truck_cabover(b, sleeper=0.0, low=False):
               (1, s, 0), t=0.07, mat="metal")
     for s in (1, -1):
         _pane(m, [(xf, s * 0.62, -0.46), (xf, s * 1.04, -0.46), (xf, s * 1.04, -0.28), (xf, s * 0.62, -0.28)],
-              (1, 0, 0), t=0.09, mat="glass")
+              (1, 0, 0), t=0.09, mat="lens")
         _srect(m, 0.72, 1.18, -0.5, -0.14, s * hw, t=0.02)                       # entry steps
         _srect(m, 0.72, 1.18, -0.06, 0.2, s * hw, t=0.02)
         for x in (xf - 1.17, xf - 0.16):                                         # door seams + handle
@@ -419,6 +420,7 @@ def cab_operator(b, style='excavator'):
     m.box((xf_t - xr_t - 0.1, 2 * hw_t - 0.1, 0.05), at=(cx - 0.06, 0, zt + 0.07), origin='b', taper=(0.9, 0.85))
     for s in (1, -1):
         m.box((0.1, 0.2, 0.09), at=(xf_t + 0.1, s * (hw_t - 0.18), zt + 0.115), mat="metal")
+        m.box((0.02, 0.17, 0.065), at=(xf_t + 0.155, s * (hw_t - 0.18), zt + 0.115), mat="lens")
     b.commit("cab", m)
     b.light("work", "work", at=(xf_t + 0.2, 0, zt + 0.1), pitch=-60 if style == 'crane' else -25)
     if style == 'loader':
@@ -462,6 +464,7 @@ def cab_haul(b):
     m.box((0.9, 1.1, 0.14), at=(-0.5, 0, zt + 0.08), origin='b', mat="metal")  # A/C
     for s in (1, -1):
         m.box((0.1, 0.24, 0.1), at=(1.2, s * 0.7, zt + 0.13), mat="metal")    # work lights
+        m.box((0.02, 0.2, 0.075), at=(1.255, s * 0.7, zt + 0.13), mat="lens")
     _mirrors(m, 0.9, 1.0, 1.5, reach=0.36, h=0.55, w=0.18)
     b.commit("cab", m)
     b.light("work", "flood", at=(1.3, 0, zt + 0.1), pitch=-30)
@@ -505,7 +508,7 @@ def cab_loco(b, width=3.0, length=2.8, height=2.5, ends=2):
             m.box((0.2, 0.5, 0.2), at=(s * (abs(xe) + 0.02), 0, zs + 0.11), mat="metal")
             xl = s * (abs(xe) + 0.12)
             _pane(m, [(xl, -0.18, zs + 0.05), (xl, 0.18, zs + 0.05), (xl, 0.18, zs + 0.17), (xl, -0.18, zs + 0.17)],
-                  (s, 0, 0), t=0.015)
+                  (s, 0, 0), t=0.015, mat="lens")
             m.tube((s * (hl + 0.05), -hw + 0.2, zb - 0.1), (s * (hl + 0.05), hw - 0.2, zb - 0.1), 0.022,
                    mat="accent", segs=4)                # end handrail
             for sy in (1, -1):

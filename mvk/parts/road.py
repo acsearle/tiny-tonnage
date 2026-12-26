@@ -21,12 +21,12 @@ AXLE_Z = STD["ROAD_AXLE_Z"]
 
 
 def lamp_bar(m, x, z=-0.19, width=FW + 0.9):
-    """Tail-lamp bar across a frame tail into MeshBuf m: a thin cross bar with an amber lamp cluster near each
+    """Tail-lamp bar across a frame tail into MeshBuf m: a thin cross bar with a red lamp cluster near each
     end.  x, z = bar centre in the buffer's coordinates (default z: 0.19 below the rail top in the truck-frame
     convention, where z=0 is the rail top)."""
     m.box((0.06, width, 0.05), at=(x, 0, z), mat="body")
     for s in (1, -1):
-        m.box((0.07, 0.30, 0.12), at=(x, s * (width / 2 - 0.15), z), mat="accent")
+        m.box((0.07, 0.30, 0.12), at=(x, s * (width / 2 - 0.15), z), mat="red")
 
 
 def _spread(length, pitch, at=0.0):
@@ -226,10 +226,10 @@ def load_lumber(b, length=12.0, width=2.4, tiers=3, pack_l=4.0):
                 if t == tiers - 1 and tiers > 1 and n > 1 and (i == n - 1 or (i == 0 and s < 0 and n > 2)):
                     continue                                     # gaps in the top tier: reads as cargo
                 y = s * (pw / 2 + 0.02)
-                m.box((pl, pw, ph), at=(x, y, z), origin='b', mat="cargo")
+                m.box((pl, pw, ph), at=(x, y, z), origin='b', mat="timber")
                 for dx in _spread(pl, 2.0, at=x):
                     m.box((0.05, pw + 0.016, ph + 0.016), at=(dx, y, z - 0.008), origin='b', mat="dark")
             for dx in _spread(pl, 2.0, at=x):                    # dunnage bearers under the pair of packs
-                m.box((0.09, width - 0.2, 0.10), at=(dx, 0, z - 0.10), origin='b', mat="cargo")
+                m.box((0.09, width - 0.2, 0.10), at=(dx, 0, z - 0.10), origin='b', mat="timber")
     b.commit("packs", m)
     b.socket("top", at=(0, 0, tiers * pitch))

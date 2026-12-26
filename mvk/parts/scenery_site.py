@@ -465,7 +465,7 @@ def scenery_light_tower(b, mast=8.5, deployed=True, yaw=0.0):
         x, y = 0.7 + 0.1 * ca - u * sa, u * ca + 0.1 * sa
         m.box((0.18, 0.42, 0.42), at=(x, y, top + 0.15), rot=(0, -15, yaw), origin='b', mat="body")
         m.box((0.03, 0.36, 0.36), at=(x + 0.1 * ca, y + 0.1 * sa, top + 0.18), rot=(0, -15, yaw), origin='b',
-              mat="glass")
+              mat="lens")
     m.beam((0.7 + 0.1 * ca + 0.9 * sa, 0.1 * sa - 0.9 * ca, top + 0.1), (0.7 + 0.1 * ca - 0.9 * sa,
            0.1 * sa + 0.9 * ca, top + 0.1), 0.08, mat="metal")
     if deployed:

@@ -1,4 +1,4 @@
-WHEELS FAMILY — compact reference (file: /Users/antony/projects/modular-vehicles/mvk/parts/wheels.py, module `mvk.parts.wheels`)
+WHEELS FAMILY — compact reference (file: mvk/parts/wheels.py, module `mvk.parts.wheels`)
 
 All 28 show configs plus 11 extra parameter sets build without errors; I looked at 18 of the contact sheets across two rounds (every item in at least one config). Not checked: fit against chassis/bodies/cabs, since no other module instances these parts yet. The last edit after the final build was docstring text only (syntax-checked, not re-rendered).
 

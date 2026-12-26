@@ -1,0 +1,38 @@
+[
+  {
+    "file": "port.json",
+    "name": "Container port",
+    "about": "Quay cranes unload a giant of a ship while lorries, trains and tugs come and go around a village green",
+    "order": 1
+  },
+  {
+    "file": "mine.json",
+    "name": "Open-cut mine",
+    "about": "Lean over the rim of a deep, bright pit where shovels fill giant haul trucks, and follow the ore up the ramp, over the stockpiles and into the waiting train",
+    "order": 2
+  },
+  {
+    "file": "bulk.json",
+    "name": "Bulk terminal",
+    "about": "Trains bring coal and ore, slow giants stack it and scoop it up again, and a long blue ship waits for all of it",
+    "order": 3
+  },
+  {
+    "file": "smelter.json",
+    "name": "Steelworks and power",
+    "about": "Dusk at a gleaming works by the river: lights come on, steam turns pink, and the trains keep rolling",
+    "order": 4
+  },
+  {
+    "file": "quarry.json",
+    "name": "Quarry and concrete works",
+    "about": "White limestone round a turquoise pool, down through crusher and kiln to the concrete works, the village and the barges",
+    "order": 5
+  },
+  {
+    "file": "site.json",
+    "name": "New bypass",
+    "about": "An autumn morning: a road cut through the hills, a viaduct growing over the river, and a village looking on",
+    "order": 6
+  }
+]

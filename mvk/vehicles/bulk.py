@@ -30,8 +30,8 @@ from mvk.parts.bulk import conveyor, conveyor_geom, chute_transfer, hopper_feed
 from mvk.parts.crawler import track_crawler, crawler_layout
 from mvk.parts.rail import wheel_cranerail
 from mvk.parts.cabs import cab_operator
-from mvk.parts.giants import (stay_between, tower_pylon, deck_slew, girder_ring, substructure_tripod,
-                              spout_loader)
+from mvk.parts.giants import (stay_between, stay_aimed, tower_pylon, deck_slew, girder_ring, substructure_tripod,
+                              spout_loader, livery_house, livery_hazard)
 from mvk.assemblies.booms import boom_conveyor, boom_bucket_wheel
 from mvk.assemblies.running_gear import bogie_cranerail
 
@@ -109,6 +109,7 @@ def boom_counterweight(b, length=26.0, width=5.0, depth=3.2, house=True):
         hs_c = house_machinery(length=hl, width=round(W - 1.3, 2), height=round(_clamp(0.9 * W, 3.4, 5.0), 2),
                                platform=False)
         b.add(hs_c, at=(x0 + 0.8 + hl / 2, 0, zd), name="house")
+        livery_house(m, (x0 + 0.8 + hl / 2, 0, zd), hl, W - 1.3, _clamp(0.9 * W, 3.4, 5.0))
         xw = x0 + 0.8 + hl + 2.2
     else:
         xw = x0 + 0.42 * (L - x0)
@@ -153,7 +154,7 @@ def _boom_depth(boom_c, boom, L, d):
 def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=1.8, luff=-4.0, cw_length=None,
                         cw_z=None, tower_h=None, tower_x=2.5, struts=True, deck_front=5.0, deck_rear=8.5,
                         deck_w=10.0, cab='boom', hopper=True, load=False, house=True, feed_h=3.8, luff_down=12.0,
-                        pivot_clear=0.7, cw_clear=2.5):
+                        luff_up=14.0, pivot_clear=0.7, cw_clear=2.5, tip=True):
     """The slewing superstructure shared by ALL the giant boom machines: slewing deck (P.Deck.Slew) with
     the luffing main boom on its hinge pedestals - a bucket-wheel boom (A.Boom.BucketWheel) or a plain
     conveyor boom (A.Boom.Conveyor) - a twin-leg lattice pylon (P.Tower.Pylon) straddling the boom, a
@@ -182,7 +183,10 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
       house (machinery house on the counterweight boom); feed_h (height of the 'feed' socket above the
       boom pin); luff_down (largest downward luff the deck front must clear; sets the boom pin height
       together with pivot_clear, the clearance of the boom's bottom chord over the deck front edge),
-      cw_clear (see cw_z).
+      cw_clear (see cw_z), luff_up (largest upward luff), tip (False: leave the rig point to the caller).
+    Rig: joint boom (pitch, -luff_down .. luff_up); the stays stretch along and the cab under the boom stays level, the
+      counterweight boom does not move.  Points tip (wheel centre / belt discharge), dust (cutting edge).
+      boom='wheel': joint wheel.
     Sockets: slew (origin), deck_top, deck_rear, deck_front, boom_pivot, boom_tip (wheel centre / belt
       discharge point, posed), boom_stay, boom_feed (the boom belt on the slew axis at luff 0), apex
       (pylon sheave pin), cw_foot, cw_tip, cw_under (bottom-chord level under the counterweight boom at
@@ -222,8 +226,13 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
                        pad_x=tower_x, pad_y=round(pw / 2, 2), pad=round(1.5 * leg + 0.2, 2))
     b.add(deck_c, name="deck")
     piv = sock(deck_c, "boom_pivot")
-    bp = b.empty("boom_pivot", at=piv, rot=(0, -luff, 0), size=1.0)
+    bp = b.joint("boom", "pitch", at=piv, rot=(0, -luff, 0), min=-luff_down, max=luff_up, rate=0.4)
     b.add(boom_c, parent=bp, name="boom")
+    if tip:
+        b.rig(b.empty("tip", at=sock(boom_c, "tip"), parent=bp), name="tip")
+    if boom == 'wheel':                                   # cutting edge, low at the front of the wheel
+        c = 0.5 * wheel_d * cos(radians(45))
+        b.rig(b.empty("dust", at=sock(boom_c, "tip") + Vector((c, 0, -c)), parent=bp), name="dust")
     Mb = xform(piv, (0, -luff, 0))
 
     def posed(name, off=(0, 0, 0)):
@@ -244,7 +253,9 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
         af, ar = T + sock(tw_c, "stay_front_" + k), T + sock(tw_c, "stay_rear_" + k)
         for i, n in enumerate(names):                     # one sheave of the 3-sheave block each
             dy = Vector((0, 0.2 * (i - (len(names) - 1) / 2), 0))
-            stay_between(b, af + dy, posed(n, (0, s * w / 2, 0.2)), r=0.09, name="stay_%s_%s" % (n, k))
+            off, lug = Vector((0, s * w / 2, 0.2)), "lug_%s_%s" % (n, k)
+            b.rig(b.empty(lug, at=sock(boom_c, n) + off, parent=bp), name=lug)
+            stay_aimed(b, "%s_%s" % (n, k), af + dy, posed(n, off), lug, r=0.09)
         # the hinge is turned 180 deg, so the counterweight boom's own left is the machine's right
         for i, n in enumerate(("stay_mid", "stay_tip")):
             dy = Vector((0, 0.2 * (i - 0.5), 0))
@@ -291,11 +302,16 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
             g.box((0.3, 0.08, 0.5), at=(xc, yc + dy, zb - 0.2))
         b.commit("cab_bracket", g, parent=bp)
         pin = Mb @ Vector((xc, yc, zb - 0.3))
-        cab_at = pin + Vector((0.2, 0, -0.45 - ch))
+        cab_at = Vector((0.2, 0, -0.45 - ch))             # in cab_level space
+        # the cab swings from its pin and stays level: it aims at a point 10 km ahead at the same height
+        b.rig(b.empty("horizon", at=pin + Vector((1e4, 0, 0))), name="horizon")
+        lv = b.rig(b.empty("cab_level", at=(xc, yc, zb - 0.3), rot=(0, luff, 0), parent=bp), name="cab_level", aim="horizon")
+        g = b.buf()
         for dy in (-0.45, 0.45):
-            m.beam(pin + Vector((0, dy, 0)), pin + Vector((-0.5, dy, -0.5)), 0.1, 0.1)
-            m.beam(pin + Vector((0, dy, 0)), pin + Vector((0.6, dy, -0.5)), 0.1, 0.1)
-        m.box((2.2, 1.3, 0.1), at=pin + Vector((0.1, 0, -0.45)))
+            g.beam((0, dy, 0), (-0.5, dy, -0.5), 0.1, 0.1)
+            g.beam((0, dy, 0), (0.6, dy, -0.5), 0.1, 0.1)
+        g.box((2.2, 1.3, 0.1), at=(0.1, 0, -0.45))
+        b.commit("cab_hanger", g, parent=lv)
     elif cab == 'deck':
         # outboard of the deck front corner, on the boom-walkway side (opposite the ladder), clear of the
         # pylon foot: a column on the deck edge with a cantilever bracket and knee
@@ -312,11 +328,13 @@ def superstructure_boom(b, boom='wheel', boom_length=40.0, wheel_d=12.0, belt_w=
         m.box((3.0, abs(yc1 - yc0) + 0.2, 0.08), at=(cab_at.x, (yc0 + yc1) / 2, zf), origin='b', mat="metal")
         m.handrail([(cab_at.x - 1.5, yc0, cab_at.z), (cab_at.x - 1.5, yc1, cab_at.z)], post_every=1.6)
     if cab in ('boom', 'deck'):
-        b.add(cab_c, at=cab_at, scale=cs, name="cab")
-        b.socket("cab", at=cab_at)
+        b.add(cab_c, at=cab_at, scale=cs, name="cab", parent=lv if cab == 'boom' else None)
+        b.socket("cab", at=cab_at + (pin if cab == 'boom' else Vector()))
     b.commit("fittings", m)
     for s, n in ((1, "l"), (-1, "r")):                    # pylon floods onto the deck and the ground beside it
-        b.light("pylon_" + n, "mast", at=(tower_x, s * (pw / 2 + 0.4), depth + 0.55 * H), pitch=-62, yaw=s * 70,
+        y = s * (0.225 * pw + 0.275 * tw + 0.39 * leg)         # outer face of the leg at that height
+        b.box("lamp_" + n, (0.6, 0.35, 0.3), at=(tower_x, y + s * 0.15, depth + 0.55 * H + 0.1), rot=(s * 30, 0, 0), mat="lens")
+        b.light("pylon_" + n, "mast", at=(tower_x, y + s * 0.4, depth + 0.55 * H), pitch=-62, yaw=s * 70,
                 cd=26000, range=40, color=(0.90, 0.95, 1.00))
     b.socket("slew", at=(0, 0, 0))
     b.socket("deck_top", at=sock(deck_c, "top"))
@@ -374,6 +392,15 @@ def portal_slew(b, gauge=9.0, base=9.0, height=7.0, slew_d=7.0, bogie_wheels=4, 
     m = b.buf()
     dl, dw = base + 1.6 * w + 0.5, gauge + w + 0.5
     zd = ztop + 0.12
+    zs = sock(leg_c, "sill_mid").z
+    zl = zs + 0.42 * (ztop - w - zs)
+    for sx in (-1, 1):                                    # paintwork: leg bands, sill ends, deck edge
+        for sy in (-1, 1):
+            m.box((w + 0.08, 0.9 * w + 0.08, min(1.6, 0.3 * (ztop - zs))), at=(sx * base / 2, sy * gauge / 2, zl), mat="trim")
+            livery_hazard(m, (sx * (base / 2 + 1.1 * w + 0.04), sy * gauge / 2, zs - 0.55 * w), w, 0.7 * w,
+                          yaw=0 if sx > 0 else 180)
+        m.box((0.05, dw + 0.1, 0.35), at=(sx * (dl / 2 + 0.03), 0, zd - 0.17), mat="trim")
+        m.box((dl, 0.05, 0.35), at=(0, sx * (dw / 2 + 0.03), zd - 0.17), mat="trim")
     m.box((dl, dw, 0.12), at=(0, 0, ztop), origin='b', mat="metal")
     m.handrail([(-dl / 2, -dw / 2, zd), (dl / 2, -dw / 2, zd), (dl / 2, dw / 2, zd), (-dl / 2, dw / 2, zd),
                 (-dl / 2, -dw / 2, zd)], post_every=2.5)
@@ -450,6 +477,10 @@ def tripper(b, head_z=18.0, gauge=9.0, incline=15.0, belt_w=1.4, clear=9.0, drop
                         align='top', tip='frame')
     b.add(tr_c, at=pa, rot=(0, -incline, 0), name="truss")
     ys = g["ys"]
+    up = Vector((-sin(inc), 0, cos(inc))) * (td / 2 - 0.05)
+    for s in (-1, 1):                                     # trim line along the top chords
+        y = Vector((0, s * (bw / 2 + 0.25 + 0.14), 0))
+        m.beam(pa + up + y, pb + up + y, 0.05, 0.4, mat="trim")
     for s in (-1, 1):                                     # low tail girders
         m.beam((x_tail - 0.3, s * ys, z_tail - g["depth"] - 0.15), (xa, s * ys, zbelt(xa) - g["depth"] - 0.15), 0.2, 0.3)
         # head cantilever: side girders beside the belt structure, within its depth
@@ -534,7 +565,8 @@ def _discharge_boom(b, par, sup_c, length, belt_w, dslew, dluff, feed_from):
     z_ring = -0.1 + sock(tr_c, "top").z
     hpin = h0d / 2 + 0.45
     # the boom TAIL (feed point) sits on the turret axis, so the pin is offset towards the deck
-    dp = b.empty("discharge_slew", at=(xt, 0, z_ring), rot=(0, 0, 180 + dslew), parent=par, size=1.0)
+    back = b.rig(b.empty("arm_base", at=(xt, 0, z_ring), rot=(0, 0, 180), parent=par), name="arm_base")
+    dp = b.joint("arm", "yaw", rot=(0, 0, dslew), parent=back, min=-75, max=75, rate=0.8)
     f = b.buf()
     f.cyl(1.45, 0.25, axis='Z', at=(0, 0, 0.13), segs=12)
     for s in (-1, 1):
@@ -546,7 +578,9 @@ def _discharge_boom(b, par, sup_c, length, belt_w, dslew, dluff, feed_from):
     b.commit("discharge_fork", f, parent=dp)
     lp = b.empty("discharge_luff", at=(-tail.x, 0, hpin), rot=(0, -dluff, 0), parent=dp, size=1.0)
     b.add(db_c, parent=lp, name="discharge_boom")
-    Md = xform((xt, 0, z_ring), (0, 0, 180 + dslew)) @ xform((-tail.x, 0, hpin), (0, -dluff, 0))
+    Mt = xform((-tail.x, 0, hpin), (0, -dluff, 0))
+    Md = xform((xt, 0, z_ring), (0, 0, 180 + dslew)) @ Mt
+    b.rig(b.empty("dust2", at=sock(db_c, "tip"), parent=lp), name="dust2")
     # hanger: swivel under the counterweight boom on the turret axis, one rope per chord to the boom
     H = Vector((xt, 0, cu.z - 0.5))
     m.cyl(0.55, 0.5, axis='Z', at=(xt, 0, cu.z - 0.25), mat="metal", segs=10)
@@ -554,7 +588,7 @@ def _discharge_boom(b, par, sup_c, length, belt_w, dslew, dluff, feed_from):
     for n in ("stay", "stay_tip"):
         p = sock(db_c, n)
         for s in (-1, 1):
-            stay_between(b, H, Md @ (p + Vector((0, s * wd / 2, 0.15))), r=0.08, parent=par, name="hanger")
+            stay_between(b, (0, 0, H.z - z_ring), Mt @ (p + Vector((0, s * wd / 2, 0.15))), r=0.08, parent=dp, name="hanger")
     # deck conveyor: tail on the deck under the wheel boom's head pulley, head at a chute over the
     # discharge boom's tail on the turret axis
     g = conveyor_geom(belt_w)
@@ -610,12 +644,14 @@ def bucket_wheel_excavator(b, luff=-4.0, slew=0.0, discharge_slew=15.0, discharg
       discharge_luff (-5 .. +12), boom_length, wheel_d, discharge_length, steer (rear crawler group,
       degrees), tower_h (pylon height above the deck; None = 0.75 boom_length), cw_length (counterweight
       boom; None = 0.65 boom_length).
+    Rig: joints slew, boom (luff), wheel, arm (discharge boom relative to straight back, +-75); points tip (wheel
+      centre), dust (cutting edge), dust2 (end of the discharge belt).
     Sockets: slew (top of the slew ring), wheel (wheel centre), wheel_bottom, wheel_front, discharge
       (belt discharge point at the discharge boom tip: put the bench conveyor hopper under it), cab,
       apex, load (same as discharge)."""
     zs = _crawler_base(b, dict(length=14.5, height=3.4, width=3.2, gauge=7.0), 10.0, 8.0, 6.0, 10.0, -11.0, 2.2,
                        16.2, 9.0, steer)
-    par = b.empty("slew", at=(0, 0, zs), rot=(0, 0, slew), size=2.0)
+    par = b.joint("slew", "yaw", at=(0, 0, zs), rot=(0, 0, slew), min=-110, max=110, rate=0.8)
     sup_c = superstructure_boom(boom='wheel', boom_length=boom_length, wheel_d=wheel_d, belt_w=1.8, luff=luff,
                                 cw_length=round(0.65 * boom_length, 1) if cw_length is None else cw_length,
                                 cw_z=15.0, tower_h=round(0.75 * boom_length, 1) if tower_h is None else tower_h,
@@ -638,7 +674,8 @@ def _rail_machine(b, sup_c, slew, gauge, base, height, slew_d, bogie_wheels, tri
     por_c = portal_slew(gauge=gauge, base=base, height=height, slew_d=slew_d, bogie_wheels=bogie_wheels)
     b.add(por_c, name="portal")
     zs = sock(por_c, "slew").z
-    par = b.empty("slew", at=(0, 0, zs), rot=(0, 0, slew), size=2.0)
+    lim = dict(min=-110, max=110) if trip else {}
+    par = b.joint("slew", "yaw", at=(0, 0, zs), rot=(0, 0, slew), rate=0.9, **lim)
     b.add(sup_c, parent=par, name="superstructure")
     if trip:
         # first bent: clear of the portal's bogie trains and of the slewing deck / cab (radius about
@@ -678,6 +715,7 @@ def stacker_reclaimer(b, luff=2.0, slew=70.0, boom_length=45.0, wheel_d=8.0, gau
     Params: luff (degrees; -12 = wheel near rail level, +12 max), slew (degrees; +-110 of the travel
       direction with the tripper fitted, unlimited without), boom_length, wheel_d, gauge, tripper (bool),
       tower_h (pylon height above the deck; None = 0.55 boom_length), cw_length (None = 0.5 boom_length).
+    Rig: joints slew, boom, wheel; points tip (wheel centre), dust (cutting edge).
     Sockets: slew, rail_l, rail_r, yard_belt (bottom of the central chute), feed_tail (tripper tail,
       where the yard belt enters; only with tripper), boom_tip (wheel centre), wheel_bottom, cab, apex,
       cw_tip."""
@@ -685,7 +723,7 @@ def stacker_reclaimer(b, luff=2.0, slew=70.0, boom_length=45.0, wheel_d=8.0, gau
                                 cw_length=round(0.5 * boom_length, 1) if cw_length is None else cw_length,
                                 tower_h=round(0.55 * boom_length, 1) if tower_h is None else tower_h,
                                 tower_x=4.5, struts=False, deck_front=6.8, deck_rear=5.0, deck_w=10.0, cab='boom',
-                                feed_h=4.6)
+                                feed_h=4.6, luff_up=12.0)
     par, zs = _rail_machine(b, sup_c, slew, gauge, 9.0, 7.0, 7.0, 4, tripper, 15.0, 1.4)
     b.socket("wheel_bottom", at=sock(sup_c, "wheel_bottom"), parent=par)
 
@@ -704,13 +742,14 @@ def stacker(b, luff=10.0, slew=75.0, boom_length=38.0, gauge=8.0, tripper=True, 
     Params: luff (degrees, -8 .. +16), slew (degrees; +-110 with the tripper fitted), boom_length, gauge,
       tripper (bool), load (burden on the boom belt), tower_h (pylon height above the deck; None = 0.4
       boom_length), cw_length (ballast arm; None = 0.3 boom_length).
+    Rig: joints slew, boom; point tip (belt discharge).
     Sockets: slew, rail_l, rail_r, yard_belt, feed_tail (with tripper), boom_tip (belt discharge point =
       where the pile grows), cab, apex, cw_tip."""
     sup_c = superstructure_boom(boom='conveyor', boom_length=boom_length, belt_w=1.4, luff=luff,
                                 cw_length=round(0.3 * boom_length, 1) if cw_length is None else cw_length,
                                 tower_h=round(0.4 * boom_length, 1) if tower_h is None else tower_h,
                                 tower_x=4.5, struts=False, deck_front=6.8, deck_rear=4.5, deck_w=9.0, cab='deck',
-                                load=load, house=False, hopper=False, luff_down=8.0)
+                                load=load, house=False, hopper=False, luff_down=8.0, luff_up=16.0)
     _rail_machine(b, sup_c, slew, gauge, 8.0, 5.5, 6.0, 4, tripper, 15.0, 1.4)
 
 
@@ -731,18 +770,22 @@ def ship_loader(b, luff=3.0, slew=90.0, boom_length=40.0, gauge=12.0, spout_drop
       quay; +-110 with the tripper fitted), boom_length, gauge, spout_drop, tripper (bool), height (rail
       to the portal platform; 13 for panamax, 16-17 for capesize), tower_h (None = 0.5 boom_length),
       cw_length (None = 0.42 boom_length).
+    Rig: joints slew, boom, spout (up: + pulls the telescopic spout up; spout2 = its middle tube, half as far);
+      point tip (spoon mouth).
     Sockets: slew, rail_l, rail_r, yard_belt, feed_tail (with tripper), boom_tip, spout (spout outlet:
       the point over the ship's hatch), load (same), cab, apex, cw_tip."""
     sup_c = superstructure_boom(boom='conveyor', boom_length=boom_length, belt_w=1.4, luff=luff,
                                 cw_length=round(0.42 * boom_length, 1) if cw_length is None else cw_length,
                                 tower_h=round(0.5 * boom_length, 1) if tower_h is None else tower_h,
                                 tower_x=4.5, struts=False, deck_front=6.8, deck_rear=4.5, deck_w=9.0, cab='boom',
-                                hopper=False, feed_h=4.4, luff_down=6.0)
+                                hopper=False, feed_h=4.4, luff_down=6.0, luff_up=16.0, tip=False)
     par, zs = _rail_machine(b, sup_c, slew, gauge, 12.0, height, 7.0, 8, tripper, 17.0, 1.4)
     sp_c = spout_loader(drop=spout_drop, d=1.6)
     tip = sock(sup_c, "boom_tip")
     tip = tip + Vector((0.3, 0, 0))                      # the belt throws forward into the hood
-    b.add(sp_c, at=tip, parent=par, name="spout")
+    # carried by the boom tip, always hanging straight down
+    lv = b.rig(b.empty("spout_level", at=tip, parent=par), name="spout_level", mount="boom", aim="horizon")
+    b.add(sp_c, parent=lv, name="spout")
     b.socket("spout", at=tip + sock(sp_c, "outlet"), parent=par)
     b.socket("load", at=tip + sock(sp_c, "outlet"), parent=par)
 
@@ -766,11 +809,12 @@ def spreader(b, luff=12.0, slew=40.0, bridge_slew=0.0, boom_length=55.0, bridge_
       (direction of the receiving bridge about the slew axis, degrees from straight back; keep
       |slew - bridge_slew| <= 100), boom_length, bridge_length, tower_h (pylon height above the deck;
       None = 0.5 boom_length), cw_length (None = 0.42 boom_length).
+    Rig: joints slew (keep |slew - arm| <= 100), boom, arm (receiving bridge about the slew axis); point tip.
     Sockets: slew, discharge (belt discharge point at the boom tip = crest of the dump), load (same),
       feed (rim centre of the receiving hopper on the support car: the bench tripper delivers here),
       cab, apex."""
     zs = _crawler_base(b, dict(length=10.0, height=2.5, width=2.2, gauge=5.0), 8.0, 7.0, 5.0, 8.0, -9.0, 2.0, 14.0, 8.0)
-    par = b.empty("slew", at=(0, 0, zs), rot=(0, 0, slew), size=2.0)
+    par = b.joint("slew", "yaw", at=(0, 0, zs), rot=(0, 0, slew), min=-75, max=75, rate=0.8)
     sup_c = superstructure_boom(boom='conveyor', boom_length=boom_length, belt_w=1.8, luff=luff,
                                 cw_length=round(0.42 * boom_length, 1) if cw_length is None else cw_length,
                                 tower_h=round(0.5 * boom_length, 1) if tower_h is None else tower_h,
@@ -778,7 +822,7 @@ def spreader(b, luff=12.0, slew=40.0, bridge_slew=0.0, boom_length=55.0, bridge_
                                 load=True, hopper=False, feed_h=6.0, luff_down=4.0, cw_clear=3.4)
     b.add(sup_c, parent=par, name="superstructure")
     # receiving bridge: fixed to the ground side (does not slew with the superstructure)
-    br = b.empty("bridge", at=(0, 0, 0), rot=(0, 0, bridge_slew), size=2.0)
+    br = b.joint("arm", "yaw", rot=(0, 0, bridge_slew), min=-25, max=25, rate=0.4)
     rb_c = boom_conveyor(length=bridge_length, belt_w=1.8, load=True)
     z_head = zs + sock(sup_c, "feed").z                   # belt level at the bridge head
     ch_c = chute_transfer(w=2.5, drop=round(sock(sup_c, "feed").z - sock(sup_c, "boom_feed").z - 1.5, 2))

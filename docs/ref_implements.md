@@ -1,6 +1,6 @@
 IMPLEMENTS FAMILY REFERENCE (after review fixes)
-Files: /Users/antony/projects/modular-vehicles/mvk/parts/implements.py, /Users/antony/projects/modular-vehicles/mvk/assemblies/arms.py
-Previews: /Users/antony/projects/modular-vehicles/out/previews/ (all show configs plus extra parameter sets re-rendered and inspected; all 21 parts and 5 assemblies build).
+Files: mvk/parts/implements.py, mvk/assemblies/arms.py
+Previews: out/previews/ (all show configs plus extra parameter sets re-rendered and inspected; all 21 parts and 5 assemblies build).
 
 All four major review issues are fixed, and every minor one except the loader bellcrank proportions, where I departed from the reviewer's suggested numbers (see A.Arm.Loader). Stroke ratios quoted below are from an offline re-solve of the same pin geometry, not read back from the built meshes.
 

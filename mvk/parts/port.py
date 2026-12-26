@@ -182,6 +182,7 @@ def frame_straddle_side(b, length=9.2, height=13.7, col_spread=5.4, d=PORT_TIRE_
                   bw, plane='XZ')
         m.box((0.12, bw + 0.1, 0.5), at=(sx * (L / 2 + 0.04), 0, zb1 - 0.25), mat="accent")      # bumper
     m.box((L - 1.2, bw + 0.08, 0.06), at=(0, 0, zb1), origin='b')
+    m.box((L - 0.5, bw + 0.05, 0.3), at=(0, 0, zb1 - 0.25), mat="trim")
     st = 0.14                                         # strut plate thickness
     yi = -s * (w / 2 + STRADDLE_STRUT - st / 2)       # strut centre plane (inboard)
     for x in xs:
@@ -205,8 +206,10 @@ def frame_straddle_side(b, length=9.2, height=13.7, col_spread=5.4, d=PORT_TIRE_
         nb = max(1, int(round((H - zb1) / 4.0)))
         for i in range(1, nb):
             m.box((cx + 0.1, cy + 0.1, 0.1), at=(x, 0, zb1 + (H - zb1) * i / nb))
+        m.box((cx + 0.05, cy + 0.05, 1.3), at=(x, 0, zb1 + (H - zb1) / nb + 0.75), mat="trim")
     m.box((col_spread + cx, cy, 0.6), at=(0, 0, H - 0.6), origin='b')
     for sx, n in ((1, "front"), (-1, "rear")):
+        m.box((0.14, 0.45, 0.22), at=(sx * (col_spread / 2 + cx / 2 + 0.05), 0, H - 1.0), mat="lens")
         b.light("flood_" + n, "flood", at=(sx * (col_spread / 2 + cx / 2 + 0.1), 0, H - 1.0), pitch=-52,
                 yaw=0 if sx > 0 else 180)
     b.commit("frame", m)
@@ -272,7 +275,8 @@ def frame_lifttruck(b, wheelbase=6.5, width=2.0, pivot_z=4.0, towers=True, d=POR
         xa, xb = xr + d / 2 + 0.55, xf - d / 2 - 0.55
         if xb - xa > 0.8:
             m.box((xb - xa, 0.62, 0.85), at=((xa + xb) / 2, sy * (hw + 0.31), z0), origin='b',
-                  mat="body" if sy < 0 else "dark")
+                  mat="body")
+            m.box((xb - xa - 0.1, 0.05, 0.3), at=((xa + xb) / 2, sy * (hw + 0.62), z0 + 0.55), mat="trim")
             m.box((0.5, 0.3, 0.05), at=(xb - 0.3, sy * (hw + 0.62 + 0.15), 0.55), origin='b', mat="metal")
             m.box((0.5, 0.3, 0.05), at=(xb - 0.3, sy * (hw + 0.62 + 0.15), 1.0), origin='b', mat="metal")
     b.socket("axle_front", at=(xf, 0, d / 2))
@@ -297,7 +301,8 @@ def frame_lifttruck(b, wheelbase=6.5, width=2.0, pivot_z=4.0, towers=True, d=POR
         b.socket("ram_l", at=(xf - 0.65, 0.85, z1 + 0.28))
         b.socket("ram_r", at=(xf - 0.65, -0.85, z1 + 0.28))
     for sy, n in ((1, "l"), (-1, "r")):
-        m.box((0.1, 0.3, 0.2), at=(xf + 0.99, sy * (hw - 0.3), z1 - 0.2), mat="metal")
+        m.box((0.1, 0.3, 0.2), at=(xf + 0.99, sy * (hw - 0.3), z1 - 0.2), mat="lens")
+        m.box((0.08, 0.35, 0.16), at=(xr - d * 0.45, sy * rear_track / 2, d + 0.06), mat="red")
         b.light("head_" + n, "head", at=(xf + 1.1, sy * (hw - 0.3), z1 - 0.2), pitch=-8)
     b.commit("frame", m)
 
@@ -309,7 +314,7 @@ def boom_telescopic_tip(length=8.0, extend=0.0, h=0.9):
 
 
 @part("Boom.Telescopic", show=[{}, dict(extend=5.0)])
-def boom_telescopic(b, length=8.0, extend=1.0, w=0.8, h=0.9, ram_y=0.85, ram_x=0.42):
+def boom_telescopic(b, length=8.0, extend=1.0, w=0.8, h=0.9, ram_y=0.85, ram_x=0.42, tilt=0.0):
     """Two-section telescopic box boom of a reach stacker: outer section with pivot bosses, collar and
     lift-ram trunnion pins on its flanks, inner section sliding out by `extend`, boom head with the fork
     and pin from which the spreader hangs.  Nothing hangs below the underside of the outer section
@@ -319,7 +324,9 @@ def boom_telescopic(b, length=8.0, extend=1.0, w=0.8, h=0.9, ram_y=0.85, ram_x=0
       0.2 (head fork down to -h/2 - 0.55).
     Params: length (pivot to the end of the outer section), extend (inner section travel, 0..0.85
       length), w, h (outer section), ram_y (lift-ram pin offset each side), ram_x (trunnion position as a
-      fraction of length).
+      fraction of length), tilt (degrees, of the joint at the head pin).
+    Rig: joints extend (forward, metres of extension) and, at the head pin under it, tilt (pitch): what hangs from
+      the boom rides on it with a 'mount' record.
     Sockets: pivot (origin), tip (head pin centre: hang P.Spreader.TopLift here; = boom_telescopic_tip()),
       ram_l / ram_r (lift ram pins, on the lower flanks at z = -h/2 + 0.2), top (top of the outer
       section at mid length)."""
@@ -329,16 +336,23 @@ def boom_telescopic(b, length=8.0, extend=1.0, w=0.8, h=0.9, ram_y=0.85, ram_x=0
     m.extrude([(-0.55, -0.3 * h), (-0.55, 0.5 * h), (L, 0.5 * h), (L, -0.5 * h), (0.5, -0.5 * h)], w, plane='XZ')
     m.box((0.3, w + 0.12, h), at=(L - 0.15, 0, 0.03))
     m.box((0.2, w + 0.1, h), at=(L * 0.72, 0, 0.03))
+    m.box((0.68 * L - 0.7, w + 0.05, 0.28), at=(0.34 * L + 0.35, 0, 0.2 * h), mat="trim")
     m.cyl(0.26, w + 0.3, axis='Y', at=(0, 0, 0), mat="metal", segs=10)
     xe = L + e + 0.35
-    m.box((xe - (L - 0.2), 0.8 * w, 0.8 * h), at=((xe + L - 0.2) / 2, 0, 0), mat="metal")
+    travel = round(0.85 * L, 2)
+    ext = b.joint("extend", "forward", at=(e, 0, 0), min=0, max=travel, rate=0.4)
+    n, xi = b.buf(), xe - e                              # inner section, long enough at full travel
+    n.box((travel + 0.55, 0.8 * w, 0.8 * h), at=(xi - (travel + 0.55) / 2, 0, 0), mat="trim")
     # head
-    m.box((0.75, 0.92 * w, 0.92 * h), at=(xe + 0.3, 0, 0))
+    n.box((0.75, 0.92 * w, 0.92 * h), at=(xi + 0.3, 0, 0))
     xt, zt = boom_telescopic_tip(L, e, h)
     for sy in (-1, 1):
-        m.extrude([(xe - 0.05, -0.2 * h), (xe + 0.65, -0.2 * h), (xe + 0.5, zt - 0.2), (xe + 0.1, zt - 0.2)], 0.1,
+        n.extrude([(xi - 0.05, -0.2 * h), (xi + 0.65, -0.2 * h), (xi + 0.5, zt - 0.2), (xi + 0.1, zt - 0.2)], 0.1,
                   plane='XZ', at=(0, sy * 0.3, 0))
-    m.cyl(0.09, 0.8, axis='Y', at=(xt, 0, zt), mat="metal", segs=8)
+    n.cyl(0.09, 0.8, axis='Y', at=(xt - e, 0, zt), mat="metal", segs=8)
+    b.commit("inner", n, parent=ext)
+    b.joint("tilt", "pitch", at=(xt - e, 0, zt), rot=(0, -tilt, 0), parent=ext, min=-75, max=30, rate=6,
+            follow="boom", ratio=-1)
     # lift-ram trunnion: pins on doubler plates on the flanks
     xr, zr = ram_x * L, -h / 2 + 0.2
     m.cyl(0.11, 2 * ram_y + 0.24, axis='Y', at=(xr, 0, zr), mat="metal", segs=8)
@@ -413,37 +427,51 @@ def mast_lifttruck(b, height=7.0, lift=0.0, width=2.6):
       (inner stage and sheaves to height + lift/2 + 0.45).
     Params: height (outer mast, pin to top), lift (carriage travel above its lowest position, 0 ..
       2*(height - 1.5)), width (over the uprights).
+    Rig: joints lift (up, metres of carriage travel; the attachment rides on it with a 'mount' record) and lift2 (inner
+      stage, half as far).
     Sockets: foot (origin), carriage (centre of the carriage front face; z = 1.3 + lift), tilt_l /
       tilt_r (tilt-ram pins on the back of the uprights at 0.45 height), top (0, 0, height)."""
     H = float(height)
     lf = _clamp(float(lift), 0.0, 2 * (H - 1.5))
     hw = width / 2
     xo, xi = -0.1, 0.3                    # centre planes of the outer / inner stage
-    zi = 0.2 + lf / 2                     # foot of the inner stage
     zc = MAST_CARRIAGE_Z0 + lf
     yc = hw - 0.75                        # chain / sheave planes
-    m = b.buf()
+    top = 2 * (H - 1.5)
+    j2 = b.joint("lift2", "up", at=(0, 0, lf / 2), min=0, max=top / 2, rate=0.25, follow="lift", ratio=0.5)
+    j1 = b.joint("lift", "up", at=(0, 0, lf), min=0, max=top, rate=0.5)
+    m, n, c = b.buf(), b.buf(), b.buf()   # outer stage, inner stage, carriage: drawn at lift 0
+    zs, z0 = 0.2 + H, MAST_CARRIAGE_Z0
     for sy in (-1, 1):
         m.box((0.55, 0.3, H + 0.3), at=(xo, sy * hw, -0.3), origin='b')
-        m.box((0.3, 0.22, H - 0.2), at=(xi, sy * (hw - 0.3), zi), origin='b', mat="metal")
-        m.ram((xo + 0.1, sy * (hw - 0.52), 0.1), (xo + 0.1, sy * (hw - 0.52), H * 0.55 + lf / 2), 0.12)
+        n.box((0.3, 0.22, H - 0.2), at=(xi, sy * (hw - 0.3), 0.2), origin='b', mat="metal")
+        # lift rams: barrels on the outer stage, rods hanging from the crosshead
+        m.tube((xo + 0.1, sy * (hw - 0.52), 0.1), (xo + 0.1, sy * (hw - 0.52), H - 1.1), 0.12, mat="metal")
+        n.tube((xo + 0.1, sy * (hw - 0.52), 0.2), (xo + 0.1, sy * (hw - 0.52), H - 0.1), 0.066, mat="metal")
+        n.box((0.42, 0.2, 0.14), at=(xo + 0.21, sy * (hw - 0.52), H - 0.1), mat="metal")
         m.box((0.3, 0.14, 0.4), at=(xo - 0.4, sy * hw, 0.45 * H), mat="body")
-        # crosshead sheave + chain: carriage -> over the sheave -> anchor on the outer mast tie
-        zs = zi + H - 0.2 + 0.2
-        m.cyl(0.22, 0.12, axis='Y', at=(xi - 0.05, sy * yc, zs), mat="metal", segs=10)
-        if zs - zc - 0.6 > 0.05:
-            m.box((0.08, 0.08, zs - zc - 0.6), at=(xi + 0.17, sy * yc, zc + 0.6), origin='b', mat="dark")
-        m.box((0.08, 0.08, zs - 0.5 * H), at=(xi - 0.27, sy * yc, 0.5 * H), origin='b', mat="dark")
-        m.box((0.5, 0.3, 0.3), at=(xi - 0.05, sy * yc, zs - 0.33), origin='b', taper=(0.5, 1.0))
+        n.cyl(0.22, 0.12, axis='Y', at=(xi - 0.05, sy * yc, zs), mat="metal", segs=10)          # crosshead sheave
+        n.box((0.5, 0.3, 0.3), at=(xi - 0.05, sy * yc, zs - 0.33), origin='b', taper=(0.5, 1.0))
     for z in (0.15, 0.5 * H, H - 0.15):
-        m.box((0.16, width, 0.3), at=(xo - 0.3, 0, z))
-    for z in (zi + 0.3, zi + H - 0.5):
-        m.box((0.14, width - 0.6, 0.3), at=(xi - 0.05, 0, z), mat="metal")
-    m.box((0.3, width - 0.4, 0.2), at=(xi, 0, zi + H - 0.3), mat="metal")                # crosshead
+        m.box((0.16, width, 0.3), at=(xo - 0.3, 0, z), mat="trim")
+    for z in (0.5, H - 0.3):
+        n.box((0.14, width - 0.6, 0.3), at=(xi - 0.05, 0, z), mat="metal")
+    n.box((0.3, width - 0.4, 0.2), at=(xi, 0, H - 0.1), mat="metal")                     # crosshead
     m.cyl(0.13, width + 0.3, axis='Y', at=(0, 0, 0), mat="metal", segs=8)
-    m.box((0.14, width - 0.3, 1.6), at=(xi + 0.38, 0, zc), mat="dark")
+    c.box((0.14, width - 0.3, 1.6), at=(xi + 0.38, 0, z0), mat="dark")
     for sy in (-1, 1):
-        m.box((0.34, 0.14, 1.7), at=(xi + 0.24, sy * (hw - 0.52), zc), mat="dark")
+        c.box((0.34, 0.14, 1.7), at=(xi + 0.24, sy * (hw - 0.52), z0), mat="dark")
+    # chains: anchor on the outer stage -> over the sheave -> carriage
+    ends = (("rear", xi - 0.27, 0.5 * H, None), ("front", xi + 0.17, z0 + 0.3, j1))
+    chain = b.buf()
+    for sy in (-1, 1):
+        chain.box((1, 0.08, 0.08), at=(0.5, sy * yc, 0), mat="dark")
+    for k, x, z, on in ends:
+        b.rig(b.empty("chain_end_" + k, at=(x, 0, z), parent=on), name="chain_end_" + k)
+        chain = b.aimed("chain_" + k, chain, (x, 0, zs + lf / 2), (x, 0, z + (lf if on else 0)), "chain_end_" + k, parent=j2,
+                        stretch=True)
+    b.commit("inner", n, parent=j2)
+    b.commit("carriage", c, parent=j1)
     b.commit("mast", m)
     b.socket("foot", at=(0, 0, 0))
     b.socket("carriage", at=(xi + 0.45, 0, zc))
@@ -522,6 +550,8 @@ def leg_gantry(b, height=21.0, spread=6.4, w=1.0, sill_z=2.35, pin_z=0.0):
         nb = max(1, int(round((H - z0) / 6.0)))
         for i in range(1, nb + 1):
             m.box((w + 0.12, 0.9 * w + 0.12, 0.1), at=(x, 0, z0 + (H - z0) * i / (nb + 0.5)))
+        zb = z0 + (H - z0) / (nb + 0.5)
+        m.box((w + 0.06, 0.9 * w + 0.06, 1.6), at=(x, 0, zb + 0.9), mat="trim")
         if pin_z > 0 and sill_z - pin_z > 0.15:
             for sy in (-1, 1):
                 m.extrude([(x - 0.42, sill_z), (x + 0.42, sill_z), (x + 0.2, pin_z - 0.13), (x - 0.2, pin_z - 0.13)],

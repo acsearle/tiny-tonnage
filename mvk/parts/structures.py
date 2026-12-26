@@ -276,7 +276,7 @@ def mast_aframe(b, height=15.0, base=8.0, width=4.0, apex_x=0.0, w=0.5):
 # ----------------------------------------------------------------------------------------------
 @part("House.Machinery", show=[{}, dict(length=4.5, width=2.8, height=1.6, platform=False),
                                dict(length=12, width=8, height=6)])
-def house_machinery(b, length=8.0, width=4.0, height=3.2, platform=True):
+def house_machinery(b, length=8.0, width=4.0, height=3.2, platform=True, roof='metal'):
     """Machinery house: sheet-steel walls with louvre panels and doors, shallow pitched roof (ridge along
     X) with hatches and vent stacks, access platform with handrail along the +Y side.
     Below height 2.4 m it becomes an ENGINE HOOD: no personnel doors or windows, alternating louvre and
@@ -286,7 +286,7 @@ def house_machinery(b, length=8.0, width=4.0, height=3.2, platform=True):
     (12 x 8 x 6) to crane / BWE machinery houses.
     ORIGIN: centre of the floor (z=0 = underside).
     Extent: x +-length/2, y +-width/2 (+0.95 m platform on +Y), z 0..height (+ stacks ~0.8 m; hood sizes + <= 0.6 m).
-    Params: length, width, height (floor to ridge), platform.
+    Params: length, width, height (floor to ridge), platform, roof (material of the roof sheets).
     Sockets: floor (origin), roof (ridge centre), front (+X wall base), rear, front_l, front_r (front
       corners at floor level, for hanging a cab), platform_front (front end of the platform deck)."""
     L, W, H = float(length), float(width), float(height)
@@ -298,7 +298,7 @@ def house_machinery(b, length=8.0, width=4.0, height=3.2, platform=True):
     m.extrude([(-W / 2, 0.1), (W / 2, 0.1), (W / 2, eave), (0, H - 0.02), (-W / 2, eave)], L, plane='YZ')
     ov = 0.06 if low else 0.14
     m.extrude([(-W / 2 - ov, eave - 0.03), (0, H - 0.01), (W / 2 + ov, eave - 0.03), (W / 2 + ov, eave + 0.05),
-               (0, H + 0.07), (-W / 2 - ov, eave + 0.05)], L + 2 * ov, plane='YZ', mat="metal")
+               (0, H + 0.07), (-W / 2 - ov, eave + 0.05)], L + 2 * ov, plane='YZ', mat=roof)
     # side wall bays
     n = max(2, int(round(L / (1.5 if low else 2.3))))
     bay = L / n
@@ -396,13 +396,13 @@ def _round_rect(lx, ly, r, z, n=3, inset=0.0):
 
 
 @part("Counterweight", show=[{}, dict(style='cast'), dict(length=6, width=5, height=3.5)])
-def counterweight(b, length=4.0, width=3.0, height=2.0, style='slab'):
+def counterweight(b, length=4.0, width=3.0, height=2.0, style='slab', mat='accent', band=None):
     """Counterweight.  style 'slab': stack of cast slabs with clamp bars and lifting lugs (cranes, BWE and
     stacker ballast boxes); 'cast': one rounded casting with chamfered edges (excavators, material
     handlers, wheel loaders).
     ORIGIN: centre of the bottom face.
     Extent: x +-length/2, y +-width/2, z 0..height (+0.15 lugs).
-    Params: length, width, height, style.
+    Params: length, width, height, style, mat (material of the ballast), band = (z0, z1): 'trim' stripe round a cast one.
     Sockets: top (top centre), front (+X face centre, the face that bolts to the machine), bottom."""
     L, W, H = float(length), float(width), float(height)
     m = b.buf()
@@ -410,7 +410,9 @@ def counterweight(b, length=4.0, width=3.0, height=2.0, style='slab'):
         r = min(0.3 * W, 0.45 * L)
         ch = min(0.2, 0.12 * H)
         m.loft([_round_rect(L, W, r, 0.0, inset=ch), _round_rect(L, W, r, ch), _round_rect(L, W, r, H - ch),
-                _round_rect(L, W, r, H, inset=ch)], mat="accent")
+                _round_rect(L, W, r, H, inset=ch)], mat=mat)
+        if band:
+            m.loft([_round_rect(L + 0.05, W + 0.05, r + 0.025, z) for z in band], mat="trim")
         m.box((0.06, W * 0.7, H * 0.7), at=(L / 2, 0, H / 2), mat="dark")      # mounting face
         for s in (-1, 1):
             m.box((0.3, 0.08, 0.18), at=(0, s * W * 0.25, H), origin='b', mat="metal")
@@ -419,7 +421,7 @@ def counterweight(b, length=4.0, width=3.0, height=2.0, style='slab'):
         hs = H / n
         for i in range(n):
             d = 0.1 if i % 2 else 0.0
-            m.box((L - d, W - d, hs - 0.03), at=(0, 0, i * hs), origin='b', mat="accent")
+            m.box((L - d, W - d, hs - 0.03), at=(0, 0, i * hs), origin='b', mat=mat)
         for sx in (-1, 1):
             for sy in (-1, 1):
                 m.box((0.14, 0.07, H + 0.1), at=(sx * L * 0.3, sy * (W / 2 + 0.03), 0), origin='b', mat="metal")
@@ -443,7 +445,7 @@ def slew_ring(b, d=3.0, height=0.6):
     m = b.buf()
     segs = int(_clamp(round(pi * d / 0.45), 16, 40))
     m.cyl(R * 0.82, H * 0.34, axis='Z', at=(0, 0, H * 0.17), segs=segs)
-    nt = int(_clamp(round(pi * d / 0.32), 14, 56))
+    nt = int(_clamp(round(pi * d / 0.45), 14, 40))
     td = _clamp(0.035 * d, 0.05, 0.16)
     prof = []
     for i in range(nt):

@@ -9,12 +9,12 @@ in x AND y.)
 All vehicles export the sockets  front / rear (bumper line and tail on the ground), cab_roof, hitch (drawbar
 coupling at the tail, 0.85 m above ground) plus the ones named in their docstrings.
 """
-from math import radians, hypot
+from math import radians, degrees, hypot
 from mathutils import Matrix, Vector
-from mvk.core import vehicle, STD, sock, sockets, dims, coll_bounds, local_matrix, xform
+from mvk.core import vehicle, STD, sock, sockets, coll_bounds, local_matrix
 from mvk.assemblies.road import (truck_cab_chassis, truck_cab, body_front_x, default_wheelbase, cab_back_x,
                                  trailer_skeletal, trailer_flatbed, trailer_box, trailer_tank, trailer_tipper,
-                                 dolly_converter, tray_load, TS, TYRE_R, SKELETAL_LOADS, FLATBED_LOADS)
+                                 dolly_converter, TS, TYRE_R, SKELETAL_LOADS, FLATBED_LOADS)
 from mvk.parts.road import load_pipes, load_lumber, reefer_unit
 from mvk.parts.bodies import body_box, body_flatbed, body_tank, body_mixer, body_dump
 from mvk.parts.containers import container_iso, container_tank
@@ -54,10 +54,17 @@ class _Rig:
 
     def M(self, inst, socket):
         """Matrix of a socket of an instance, in rig space."""
-        return inst.matrix_basis @ sockets(inst.instance_collection)[socket]
+        return local_matrix(inst) @ sockets(inst.instance_collection)[socket]
 
     def P(self, inst, socket):
         return self.M(inst, socket).translation
+
+    def hitch(self, k, p, heading=0.0, on=None):
+        """The k-th trailer joint, at point p (rig space), on the joint `on` of the unit in front.  heading = degrees to
+        the RIGHT of the tractor's (the pose of a left turn)."""
+        L = (local_matrix(on) if on else Matrix.Identity(4)).inverted() @ _yaw(p, heading)
+        return self.b.joint("hitch" + (str(k) if k > 1 else ""), "yaw", at=L.translation, rot=(0, 0, degrees(L.to_euler().z)),
+                            parent=on or self.root, min=-75, max=75)
 
     def mark(self, name, p):
         self.marks[name] = p if isinstance(p, Matrix) else Matrix.Translation(Vector(p))
@@ -198,6 +205,7 @@ def truck_mixer(b, config="8x4", cab="low", drum_tilt=13.0, steer=0.0):
     ORIGIN: ground, centreline, middle of the overall length.
     Size (default): 8.7 x 2.55 x 3.92 (charge hopper); wheelbase 5.1 m (1.9 + 2.5 + 1.35).
     Params: config '8x4' | '6x4'; cab 'low' | 'cabover' | 'conventional'; drum_tilt (drum axis, deg); steer.
+    RIG: drum (roll, no limits).
     Sockets: hopper (charge hopper mouth: load concrete here), chute (tip of the discharge chute),
     drum_mouth, hitch, front, rear, cab_roof."""
     if config == "4x2":
@@ -222,6 +230,7 @@ def truck_dump(b, config="6x4", cab="conventional", length=0.0, height=1.4, tilt
     Params: config '6x4' | '8x4' | '4x2'; cab; length (tray; 0 = 4.9 / 5.4 / 6.4 for conventional / cabover
     6x4 / 8x4); height (tray sides above the frame); tilt (0..50 deg); load (0..1 fill, drawn while
     tilt < 8); steer.
+    RIG: tilt (0..50), heap.
     Sockets: load (tray floor centre, follows the tilt), hinge, top, hitch, front, rear, cab_roof."""
     rig = _Rig(b)
     cs = _cab_style(cab)
@@ -238,11 +247,9 @@ def truck_dump(b, config="6x4", cab="conventional", length=0.0, height=1.4, tilt
         # full-height cabover: canopy underside 0.12 above the roof; 0.75 long = as far over the roof edge as
         # its gussets can go without cutting the air-intake snorkel behind the cab's rear wall
         canopy, hb = 0.75, max(0.2, roof + 0.17 - height)
-    body = body_dump(length=length, width=2.5, height=height, tilt=tilt, canopy=canopy, headboard=round(hb, 2))
+    body = body_dump(length=length, width=2.5, height=height, tilt=tilt, canopy=canopy, headboard=round(hb, 2),
+                     load=load)
     bi = rig.attach(body, to=t, socket="body", child_socket="front", name="body")
-    if load > 0 and tilt < 8:
-        ob = tray_load(b, body, bi, load, length - 0.9, 2.5 - 0.3, height)
-        ob.parent = rig.root
     rig.mark("load", rig.M(bi, "load"))
     rig.mark("hinge", rig.P(bi, "hinge"))
     rig.mark("top", rig.P(bi, "top"))
@@ -253,14 +260,14 @@ def truck_dump(b, config="6x4", cab="conventional", length=0.0, height=1.4, tilt
 TRAILERS = ("container", "box", "reefer", "tank", "flatbed", "tipper")
 
 
-def _trailer(kind, load, axles, coupled=True, tilt=0.0, singles=True, us=False):
+def _trailer(kind, load, axles, coupled=True, tilt=0.0, singles=True, us=False, tag="", tint=0):
     """A.Trailer.* collection for an articulated combination (us=True: 13 ft 6 in box instead of 4.0 m)."""
     if kind == "container":
         ld = "40" if load == "default" else load
         if ld not in SKELETAL_LOADS:
             raise ValueError(f"container load must be one of {SKELETAL_LOADS}")
         short = ld in ("20", "20tank")           # a single 20 ft box rides a 20 ft tandem chassis
-        return trailer_skeletal(length=20 if short else 40, axles=2 if short else axles, load=ld, coupled=coupled)
+        return trailer_skeletal(length=20 if short else 40, axles=2 if short else axles, load=ld, coupled=coupled, tint=tint)
     if kind in ("box", "reefer"):
         return trailer_box(axles=axles, reefer=kind == "reefer", coupled=coupled, singles=singles,
                            height=2.7 if us else 2.59)
@@ -275,7 +282,7 @@ def _trailer(kind, load, axles, coupled=True, tilt=0.0, singles=True, us=False):
         fill = {"default": 0.8, "full": 1.0, "half": 0.5, "none": 0.0}.get(load)
         if fill is None:
             raise ValueError("tipper load must be 'default', 'full', 'half' or 'none'")
-        return trailer_tipper(axles=axles, tilt=tilt, load=fill if tilt < 8 else 0.0, coupled=coupled)
+        return trailer_tipper(axles=axles, tilt=tilt, load=fill if tilt < 8 else 0.0, coupled=coupled, tag=tag)
     raise ValueError(f"trailer must be one of {TRAILERS}")
 
 
@@ -318,7 +325,7 @@ def _swing_check(t, tr, what):
 @vehicle("Truck.Articulated", show=[{}, dict(trailer="tipper", cab="conventional", tilt=40),
                                     dict(trailer="tank", cab="conventional", sleeper=True)])
 def truck_articulated(b, trailer="container", cab="cabover", load="default", config="auto", sleeper=True,
-                      axles=0, articulation=0.0, tilt=0.0, steer=0.0, deflector=True):
+                      axles=0, articulation=0.0, tilt=0.0, steer=0.0, deflector=True, tint=0):
     """Articulated lorry / semi-trailer combination: tractor unit (A.Truck.CabChassis, tractor=True) with an
     A.Trailer.* coupled kingpin-to-fifth-wheel.  cab='cabover' gives the European 4x2 sleeper tractor with
     roof deflector + tri-axle super-single trailer (16.5 m, 4.0 m high), cab='conventional' the
@@ -341,7 +348,9 @@ def truck_articulated(b, trailer="container", cab="cabover", load="default", con
       natural pairing is articulation = 1.2 .. 1.5 x steer;
       tilt (tipper tray angle); steer (front wheels, deg, + left);
       deflector (True = P.Deflector.Roof on a full-height cabover when a box / reefer / container /
-      flatbed trailer with its load stands 0.5 m or more above the cab roof).
+      flatbed trailer with its load stands 0.5 m or more above the cab roof);
+      tint (colour of the containers on a skeletal trailer, 0..5: P.Container.Painted).
+    RIG: hitch (yaw of the trailer, = -articulation), and for a tipper tilt (0..50), heap.
     Sockets: fifth_wheel (the coupling point), top (trailer top / load centre), rear_hitch (trailer tail,
     0.85 above ground: for a dolly), hitch (tractor), front, rear, cab_roof."""
     if trailer not in TRAILERS:
@@ -353,7 +362,7 @@ def truck_articulated(b, trailer="container", cab="cabover", load="default", con
         raise ValueError("config must be 'auto', '4x2' or '6x4'")
     if axles <= 0:
         axles = 2 if conv else 3
-    tr = _trailer(trailer, load, axles, tilt=tilt, singles=not conv, us=conv)
+    tr = _trailer(trailer, load, axles, tilt=tilt, singles=not conv, us=conv, tint=tint)
     cs = _cab_style(cab, sleeper)
     dh = 0.0
     if deflector and cab == "cabover" and trailer in ("box", "reefer", "container", "flatbed"):
@@ -363,7 +372,7 @@ def truck_articulated(b, trailer="container", cab="cabover", load="default", con
     rig = _Rig(b)
     t = _base(rig, config, cs, tractor=True, steer=steer, deflector=dh)
     _swing_check(t, tr, b.name)
-    ti = rig.add(tr, name="trailer", M=_yaw(rig.P(t, "fifth_wheel"), articulation))
+    ti = b.add(tr, name="trailer", parent=rig.hitch(1, rig.P(t, "fifth_wheel"), articulation))
     S = sockets(tr)
     for k in ("top", "load"):
         if k in S:
@@ -374,11 +383,11 @@ def truck_articulated(b, trailer="container", cab="cabover", load="default", con
 
 
 @vehicle("Truck.RoadTrain", show=[{}, dict(trailers=2, trailer="tank", bend=8)])
-def truck_road_train(b, trailers=3, trailer="tipper", load="default", bend=0.0, snake=0.0):
+def truck_road_train(b, trailers=3, trailer="tipper", load="default", bend=0.0, snake=0.0, tint=0):
     """Australian-style road train (mine / outback haulage): 6x4 conventional sleeper prime mover pulling
     `trailers` tri-axle semi-trailers, the 2nd and later ones riding on A.Dolly.Converter tandem dollies
     (drawbar eye on the hitch of the trailer in front).  All trailer and dolly axles are low-poly
-    P.Axle.Trailer.
+    P.Axle.Semi.
     ORIGIN: ground, middle of the overall length, on the centreline (bent / snaking train: centre of the
     bounding box in x and y; the prime mover points to +X).
     Size (default, 3 tippers): 38.75 x 2.55 x 3.87; two trailers (A-double) 27.0 m, four 50.5 m.  16 700
@@ -389,23 +398,27 @@ def truck_road_train(b, trailers=3, trailer="tipper", load="default", bend=0.0, 
     by `bend`, so the train lies on an arc; behind a dolly half of the step is taken at the drawbar eye and
     half at the dolly's fifth wheel;
     snake (deg): additional alternating yaw, trailer 1 +snake, trailer 2 -snake, ... relative to the arc
-    (the 'snaking' of a long train); the dollies take the mean heading of their neighbours.
+    (the 'snaking' of a long train); the dollies take the mean heading of their neighbours;
+    tint (colour of the first container, the next trailers follow on).
+    RIG: hitch (kingpin of trailer 1), hitch2 (drawbar of the first dolly), hitch3 (its fifth wheel), hitch4 ...;
+    tippers: tilt, tilt2, tilt3, heap, heap2 ...
     Sockets: fifth_wheel, rear_hitch (tail of the last trailer), hitch, front, rear, cab_roof."""
     n = max(1, min(4, int(trailers)))
     rig = _Rig(b)
     t = _base(rig, "6x4", "conventional_sleeper", tractor=True)
-    tr = _trailer(trailer, load, 3, singles=False, us=True)
+    trs = [_trailer(trailer, load, 3, singles=False, us=True, tag=str(i + 1) if i else "", tint=(tint + i) % 6) for i in range(n)]
+    tr = trs[0]
     _swing_check(t, tr, b.name)
     dolly = dolly_converter()
     head = [(k + 1) * bend + (snake if k % 2 == 0 else -snake) for k in range(n)]     # trailer headings
     F = rig.P(t, "fifth_wheel")
-    ti = None
+    ti = on = None
     for i in range(n):
         if i > 0:
-            H = (ti.matrix_basis @ sockets(tr)["hitch"]).translation      # tail of the trailer in front
-            D = _yaw(H, (head[i - 1] + head[i]) / 2) @ Matrix.Translation(-sock(dolly, "eye"))
-            rig.add(dolly, name=f"dolly_{i}", M=D)
-            F = D @ sock(dolly, "fifth_wheel")
-        ti = rig.add(tr, name=f"trailer_{i + 1}", M=_yaw(F, head[i]))
-    rig.mark("rear_hitch", ti.matrix_basis @ sockets(tr)["hitch"])
+            on = rig.hitch(2 * i, rig.P(ti, "hitch"), (head[i - 1] + head[i]) / 2, on)     # at the tail of the trailer in front
+            D = b.add(dolly, name=f"dolly_{i}", at=-sock(dolly, "eye"), parent=on)
+            F = rig.P(D, "fifth_wheel")
+        on = rig.hitch(2 * i + 1, F, head[i], on)
+        ti = b.add(trs[i], name=f"trailer_{i + 1}", parent=on)
+    rig.mark("rear_hitch", rig.P(ti, "hitch"))
     rig.finish(center_y=abs(bend) > 1e-6 or abs(snake) > 1e-6)

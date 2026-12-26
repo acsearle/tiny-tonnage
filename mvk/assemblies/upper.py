@@ -14,6 +14,7 @@ from mvk.parts.structures import (house_machinery, counterweight, mast_aframe, s
                                   slew_ring)
 from mvk.parts.cabs import cab_operator
 from mvk.parts.shovel_rope import boom_rope_shovel_gauge
+from mvk.parts.giants import livery_house
 
 
 def _clamp(v, lo, hi):
@@ -33,6 +34,28 @@ def _boarding_stairs(b, top, rise, run, width, yaw, state):
     R = xform(rot=(0, pitch, yaw))
     at = Vector(top) - R @ sock(st, "top")
     return b.add(st, at=at, rot=(0, pitch, yaw), name="stairs")
+
+
+def _stripe(m, x0, x1, y, z0, z1, sides=(-1, 1), yc=0.0):
+    """Band of the second paint colour along the side walls at yc +- y, proud of the wall posts."""
+    for s in sides:
+        m.box((x1 - x0, 0.09, z1 - z0), at=((x0 + x1) / 2, yc + s * (y + 0.01), (z0 + z1) / 2), mat="trim")
+
+
+def _cab_roof(b, at, scale):
+    """White sun shield on the roof of a P.Cab.Operator() standing at `at` with that scale."""
+    m = b.buf()
+    sx, sy, sz = scale
+    m.box((1.74 * sx, 1.32 * sy, 0.08 * sz), at=(at[0] - 0.11 * sx, at[1], at[2] + 1.94 * sz), origin='b', mat="white",
+          taper=(0.97, 0.95))
+    b.commit("sun_roof", m)
+
+
+def _lamp(m, x, y, z, w=0.4, back=False):
+    """Floodlight housing with its lens, facing forward (back=True: to the rear)."""
+    d = -1 if back else 1
+    m.box((0.16, w, 0.26), at=(x, y, z), mat="dark")
+    m.box((0.04, w - 0.08, 0.18), at=(x + d * 0.09, y, z), mat="lens")
 
 
 def _foot_plates(m, bx, by, bz, rx, rz, zt, gap, r, t, back=None, mat="body"):
@@ -108,6 +131,8 @@ def upper_excavator(b, width=3.0, tail=3.4, front=1.45, house_h=1.45, cab_raise=
     m.box((0.5 * k, bw - 0.1, 0.03), at=(xt1 + 0.33 * k, (y_in + y_out) / 2, t + 0.36 * house_h), origin='b', mat="dark")
     m.handrail([(xt1 + 0.6 * k, y_out + 0.05, t + 0.36 * house_h), (xt1 + 0.02, y_out + 0.05, t + 0.72 * house_h),
                 (xh1 + 0.1, y_out + 0.05, t + 0.72 * house_h)], h=0.75, t=0.045, post_every=1.2)
+    eave = t + 0.04 + house_h - 0.03 * (width - 0.08)
+    _stripe(m, xh0, xh1, (width - 0.08) / 2, eave - 0.24 * k, eave - 0.05)
     # cab plinth
     if cab_raise <= 0 and not riser:
         m.box((cab_l - 0.1, cab_w - 0.06, 0.05), at=(cx, cy, t), origin='b', mat="dark")
@@ -117,7 +142,8 @@ def upper_excavator(b, width=3.0, tail=3.4, front=1.45, house_h=1.45, cab_raise=
     hl = xh1 - xh0
     hs = b.add(house_machinery(length=round(hl, 3), width=round(width - 0.08, 3), height=house_h, platform=False),
                at=((xh0 + xh1) / 2, 0, t + 0.04), name="house")
-    cw = counterweight(length=round(cw_l, 3), width=width, height=round(house_h + 0.12 * k, 3), style='cast')
+    b.rig(b.empty("smoke", at=((xh0 + xh1) / 2 - 0.3 * hl, -0.25 * width, t + 0.04 + house_h + 0.5)), name="smoke", rate=0.2)
+    cw = counterweight(length=round(cw_l, 3), width=width, height=round(house_h + 0.12 * k, 3), style='cast', mat="trim")
     b.add(cw, at=(-tail + cw_l / 2, 0, 0.06 * k), name="counterweight")
 
     # cab, optionally on the parallelogram riser
@@ -150,6 +176,7 @@ def upper_excavator(b, width=3.0, tail=3.4, front=1.45, house_h=1.45, cab_raise=
         g.ram(rb, rt, r=0.08 * k)
         b.commit("riser", g)
     b.add(cab, at=(cxx, cy, cz), scale=(ck, 0.75 * ck, ck), name="cab")
+    _cab_roof(b, (cxx, cy, cz), (ck, 0.75 * ck, ck))
 
     b.socket("slew")
     b.socket("boom_pivot", at=(boom_x, boom_y, boom_z))
@@ -234,6 +261,16 @@ def upper_mining(b, width=7.6, tail=7.0, front=3.4, house_h=3.0, cab_z=3.3, boom
     for sy in (-1, 1):
         m.cyl(0.22, 1.5, axis='Z', at=(xh0 + 1.6, sy * 1.6, zr + 0.5), segs=10, mat="metal")
         m.cyl(0.38, 0.8, axis='Z', at=(xh0 + 3.0, sy * 2.4, zr + 0.25), segs=10, mat="dark")
+        name = "smoke" if sy < 0 else "smoke2"
+        b.rig(b.empty(name, at=(xh0 + 1.6, sy * 1.6, zr + 1.3)), name=name, rate=0.3)
+    # paint band round house, cooler and cab riser; floodlights
+    _stripe(m, xh0, xh1, width / 2 - 0.1, t + 0.42, t + 0.8)
+    _stripe(m, xh1, xh1 + rl, ym + mod_w / 2 - 0.02, t + 0.42, t + 0.8, sides=(1,))
+    _stripe(m, xh1, xh1 + cl, ym + mod_w / 2 - 0.02, t + 0.42, t + 0.8, sides=(-1,))
+    _lamp(m, front + 0.42, ym, cab_z - 0.2, 0.9)
+    _lamp(m, xh1 + cl + 0.06, -ym, t + chh - 0.2, 0.9)
+    for sy in (-1, 1):
+        _lamp(m, -tail - 0.06, sy * 2.2, t + house_h - 0.6, 0.5, back=True)
     b.commit("platform", m)
     b.light("flood_l", "flood", at=(front + 0.1, ym, cab_z - 0.2), pitch=-22, yaw=6, cd=16000, range=36)
     b.light("flood_r", "flood", at=(xh1 + cl + 0.1, -ym, t + chh), pitch=-22, yaw=-6, cd=16000, range=36)
@@ -242,11 +279,13 @@ def upper_mining(b, width=7.6, tail=7.0, front=3.4, house_h=3.0, cab_z=3.3, boom
     hl = xh1 - xh0
     b.add(house_machinery(length=round(hl, 3), width=round(width - 0.2, 3), height=house_h, platform=False),
           at=((xh0 + xh1) / 2, 0, t), name="house")
-    b.add(counterweight(length=cw_l, width=round(width - 0.4, 3), height=round(house_h + 0.9, 3), style='cast'),
+    b.add(counterweight(length=cw_l, width=round(width - 0.4, 3), height=round(house_h + 0.9, 3), style='cast',
+                        mat="body", band=(round(t + 0.72, 3), round(t + 1.1, 3))),
           at=(-tail + cw_l / 2, 0, -0.3), name="counterweight")
     ck = 1.25
     cabx = front - 0.15 + 0.35 - STD["OPCAB_L"] * ck / 2
     b.add(cab_operator(), at=(cabx, ym + 0.1, cab_z), scale=(ck, ck * 1.15, ck), name="cab")
+    _cab_roof(b, (cabx, ym + 0.1, cab_z), (ck, ck * 1.15, ck))
     # boarding stairs on the left, ladder from the platform to the cab deck
     st_top = (xh1 - 1.4, width / 2 + 0.05, t)
     _boarding_stairs(b, st_top, 2.4, 2.2, 0.8, -90, stairs_state)
@@ -326,7 +365,17 @@ def upper_rope_shovel(b, length=12.0, width=12.0, house_h=6.5, cab_z=5.6, gantry
     m.handrail([(xh1 + 0.1, width / 2 - 0.1, t), (xh1 + 2.25, width / 2 - 0.85, t), (front - 0.1, boom_foot_w / 2 + 0.7, t)],
                h=1.0, t=0.07, post_every=1.6)
     zr = t + house_h
+    # paint band round house, cab module and filter room; floodlights
+    _stripe(m, xh0, xh1, width / 2, t + 2.25, t + 2.7)
+    _stripe(m, mx - ml / 2 + 0.2, mx + ml / 2, mw / 2, t + 2.25, t + 2.7, sides=(-1,), yc=my)
+    if lw > 1.0:
+        _stripe(m, xh1, xh1 + 2.1, width / 2 - 0.9, t + 2.25, t + 2.55, sides=(1,))
+    _lamp(m, mx + ml / 2 + 0.36, my, cab_z - 0.3, 1.0)
+    _lamp(m, xh1 + 0.08, width / 2 - 1.2, zr - 0.8, 0.9)
+    for sy in (-1, 1):
+        _lamp(m, xh0 - 0.1, sy * 4.2, zr - 0.8, 0.6, back=True)
     m.box((1.6, 2.4, 0.5), at=(xh1 - 1.0, 0, zr - 0.35), origin='b', mat="dark")
+    livery_house(m, ((xh0 + xh1) / 2, 0, t), length, width, house_h)
     for sy in (-1, 1):
         m.handrail([(xh0 + 0.3, sy * (width / 2 - 0.3), zr - 0.35), (xh1 - 0.3, sy * (width / 2 - 0.3), zr - 0.35)],
                    h=1.0, t=0.07, post_every=2.5)
@@ -336,7 +385,7 @@ def upper_rope_shovel(b, length=12.0, width=12.0, house_h=6.5, cab_z=5.6, gantry
 
     b.add(house_machinery(length=length, width=width, height=house_h, platform=True), at=((xh0 + xh1) / 2, 0, t), name="house")
     bl = 1.2                                            # ballast slabs: rear face = tail swing radius
-    b.add(counterweight(length=bl, width=round(width - 0.6, 3), height=3.0, style='slab'),
+    b.add(counterweight(length=bl, width=round(width - 0.6, 3), height=3.0, style='slab', mat="trim"),
           at=(-tail + bl / 2, 0, -0.4), name="ballast")
     gx = xh0 + 0.44 * length
     gan = mast_aframe(height=gantry_h, base=round(0.6 * length, 2), width=round(0.5 * width, 2), apex_x=-0.6, w=0.45)
@@ -344,6 +393,7 @@ def upper_rope_shovel(b, length=12.0, width=12.0, house_h=6.5, cab_z=5.6, gantry
     ck = 1.5
     cabx = mx + 0.55
     b.add(cab_operator(), at=(cabx, my - 0.15, cab_z), scale=(ck, ck * 1.1, ck), name="cab")
+    _cab_roof(b, (cabx, my - 0.15, cab_z), (ck, ck * 1.1, ck))
     st_top = (xh0 + 0.42 * length, width / 2 + 0.5, t)
     _boarding_stairs(b, st_top, t + 2.75, 3.2, 0.9, 0, stairs_state)
 
@@ -403,9 +453,16 @@ def upper_crane(b, width=3.4, tail=5.8, front=2.0, house_h=2.0, mast_h=5.5, boom
         m.box((1.5, 0.7, 0.05), at=(cx - STD["OPCAB_L"] / 2 - 0.75, y_fr + 0.33, t - 0.05), origin='b', mat="dark")
         m.handrail([(cx - STD["OPCAB_L"] / 2 - 1.5, y_fr + 0.66, t), (cx - STD["OPCAB_L"] / 2 - 0.05, y_fr + 0.66, t)],
                    h=1.0, t=0.05, post_every=1.5)
-    b.commit("frame", m)
     hw = 1.25
     hl = 3.3
+    # paint band and roof rails on the two houses
+    for sy, ln, ht, w_ in ((-1, hl, house_h, hw), (1, hl - 1.0, house_h - 0.5, hw - 0.2)):
+        yc = sy * (width / 2 - hw / 2)
+        zt = t + ht
+        _stripe(m, xr, xr + ln, w_ / 2, zt - 0.36, zt - 0.1, yc=yc)
+        m.handrail([(xr + 0.1, yc + sy * (w_ / 2 - 0.06), zt), (xr + ln - 0.1, yc + sy * (w_ / 2 - 0.06), zt)],
+                   h=0.9, t=0.05, post_every=1.5)
+    b.commit("frame", m)
     b.add(house_machinery(length=hl, width=hw, height=house_h, platform=False), at=(xr + hl / 2, -(width / 2 - hw / 2), t), name="house")
     b.add(house_machinery(length=hl - 1.0, width=hw - 0.2, height=house_h - 0.5, platform=False),
           at=(xr + (hl - 1.0) / 2, (width / 2 - hw / 2), t), name="house_l")
@@ -454,6 +511,8 @@ def pylon_slew(b, d=1.9, height=1.1, ladder_drop=0.0):
     m = b.buf()
     m.cyl(0.42 * d, col, axis='Z', at=(0, 0, col / 2), segs=12)
     m.cyl(0.5 * d, 0.08, axis='Z', at=(0, 0, 0.04), segs=12, mat="dark")
+    if col > 0.6:
+        m.cyl(0.43 * d, 0.2, axis='Z', at=(0, 0, col - 0.24), segs=12, mat="trim")
     for i in range(6):                                 # base gussets
         a = radians(60 * i + 30)
         m.box((0.1 * d, 0.05, min(0.4, 0.6 * col)), at=(0.46 * d * cos(a), 0.46 * d * sin(a), 0.08), rot=(0, 0, 60 * i + 30),

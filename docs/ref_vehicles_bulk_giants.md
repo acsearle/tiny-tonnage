@@ -1,10 +1,10 @@
 BULK_GIANTS: revision complete. All 16 items build without errors, every vehicle is under 35k triangles (budget 60k), and registry names are unchanged. All blockers and majors from the review are fixed and checked by triangle-overlap sweeps at extreme poses plus preview sheets and close-ups.
 
 Files (only these two edited):
-- /Users/antony/projects/modular-vehicles/mvk/parts/giants.py
-- /Users/antony/projects/modular-vehicles/mvk/vehicles/bulk.py
+- mvk/parts/giants.py
+- mvk/vehicles/bulk.py
 
-Also touched: I deleted 8 stale PNGs in /Users/antony/projects/modular-vehicles/out/previews/ that belonged to my own items' old show configs (old Superstructure, Tripper, BWE luff -11/-12, SR slew 90, Pylon, Deck.Slew variants).
+Also touched: I deleted 8 stale PNGs in out/previews/ that belonged to my own items' old show configs (old Superstructure, Tripper, BWE luff -11/-12, SR slew 90, Pylon, Deck.Slew variants).
 
 ## Review issues: what was done
 

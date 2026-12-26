@@ -7,6 +7,7 @@ Conventions (see README.md):
   * objects inside an item are named "<collection name>:<local name>".
 """
 import bpy, bmesh, json, math, inspect, importlib, pkgutil, traceback
+import numpy as np
 from math import radians, sin, cos, pi
 from mathutils import Vector, Matrix, Euler
 from mathutils.geometry import tessellate_polygon
@@ -59,6 +60,22 @@ MATS = {
     "concrete": (0.70, 0.70, 0.68, 1.0), # scenery: quays, slabs, silos, buildings
     "terrain":  (0.56, 0.50, 0.42, 1.0), # scenery: earth, benches, stockyard floor
     "water":    (0.30, 0.46, 0.56, 1.0), # scenery: harbour / river surface
+    # the rest are for buildings, props and nature; vehicles may use trim, white, red, lens and beacon
+    "trim":     (0.25, 0.42, 0.62, 1.0), # second paint colour: doors, stripes, frames
+    "white":    (0.90, 0.90, 0.88, 1.0),
+    "red":      (0.78, 0.16, 0.12, 1.0), # fire equipment, warning bands, life rings
+    "brick":    (0.66, 0.36, 0.27, 1.0),
+    "roof":     (0.42, 0.45, 0.50, 1.0), # roofing sheet, tiles
+    "timber":   (0.68, 0.50, 0.32, 1.0),
+    "leaf":     (0.33, 0.55, 0.24, 1.0), # foliage, grass
+    "leaf2":    (0.52, 0.66, 0.26, 1.0), # second foliage colour
+    "flower":   (0.90, 0.45, 0.55, 1.0),
+    "bark":     (0.40, 0.30, 0.22, 1.0),
+    "rock":     (0.58, 0.57, 0.55, 1.0),
+    "hivis":    (0.95, 0.45, 0.10, 1.0), # vests, cones, buoys
+    "skin":     (0.80, 0.60, 0.48, 1.0),
+    "lens":     (1.00, 0.95, 0.82, 1.0), # lamp faces: glow at night
+    "beacon":   (1.00, 0.55, 0.10, 1.0), # flashing lights
 }
 
 # Lights that illuminate their surroundings (README "Lights").  cd = peak candela; range = metres at which the
@@ -107,6 +124,91 @@ def material(key):
         except Exception:
             pass
     return m
+
+
+# ----------------------------------------------------------------------------------------------
+# Hidden faces: the ends of braces inside their chords, the undersides of boxes standing on others, ...
+# ----------------------------------------------------------------------------------------------
+def hidden_faces(verts, faces, gap=0.002, tol=1e-4):
+    """Bool array: faces that lie wholly inside (or flat against) one convex solid of the same buffer, so that they can
+    never be seen.  A solid is a connected set of faces; glass and water do not hide anything."""
+    hide = np.zeros(len(faces), bool)
+    if len(faces) < 12:
+        return hide
+    root = list(range(len(verts)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    for f, _, _ in faces:
+        a = find(f[0])
+        for i in f[1:]:
+            c = find(i)
+            if c != a:
+                root[c] = a
+    parts = {}
+    for k, (f, _, _) in enumerate(faces):
+        parts.setdefault(find(f[0]), []).append(k)
+    if len(parts) < 2:
+        return hide
+    groups = {}                                     # solids of the same topology are handled together
+    for ks in parts.values():
+        idx = sorted({i for k in ks for i in faces[k][0]})
+        loc = {i: n for n, i in enumerate(idx)}
+        groups.setdefault(tuple(tuple(loc[i] for i in faces[k][0]) for k in ks), []).append((idx, ks))
+    P = np.array([tuple(v) for v in verts], float)
+    lo, hi = np.empty((len(faces), 3)), np.empty((len(faces), 3))
+    out = np.zeros((len(faces), 3))                 # outward normal; zero where the shape is not a convex solid
+    solids = []
+    for sig, members in groups.items():
+        idx, ks = np.array([m[0] for m in members]), np.array([m[1] for m in members])
+        Q = P[idx]
+        for j, f in enumerate(sig):
+            q = Q[:, f]
+            lo[ks[:, j]], hi[ks[:, j]] = q.min(1), q.max(1)
+        edges = {}
+        for f in sig:
+            for a, c in zip(f, f[1:] + f[:1]):
+                e = (min(a, c), max(a, c))
+                edges[e] = edges.get(e, 0) + 1
+        if len(sig) < 4 or any(n != 2 for n in edges.values()):
+            continue
+        mid = Q.mean(1)
+        N, D = np.empty((len(Q), len(sig), 3)), np.empty((len(Q), len(sig)))
+        convex = np.ones(len(Q), bool)
+        for j, f in enumerate(sig):
+            q = Q[:, f]
+            u, v = q - mid[:, None], Q[:, f[1:] + f[:1]] - mid[:, None]
+            n = (u[..., [1, 2, 0]] * v[..., [2, 0, 1]] - u[..., [2, 0, 1]] * v[..., [1, 2, 0]]).sum(1)
+            ln = np.sqrt((n * n).sum(1))
+            convex &= ln > 1e-12
+            n /= np.maximum(ln, 1e-12)[:, None]
+            c = q.mean(1)
+            n *= np.where(((c - mid) * n).sum(1) < 0, -1, 1)[:, None]
+            d = (c * n).sum(1)
+            convex &= ((Q * n[:, None]).sum(2) <= d[:, None] + tol).all(1)
+            N[:, j], D[:, j] = n, d
+        for i in np.nonzero(convex)[0]:
+            out[ks[i]] = N[i]
+            if faces[ks[i][0]][1] not in ("glass", "water"):
+                solids.append((Q[i].min(0), Q[i].max(0), N[i], D[i]))
+    order = np.argsort(lo[:, 0])
+    x = lo[order, 0]
+    size = (hi - lo).max(1)[order]
+    for a, c, n, d in solids:
+        i, j = np.searchsorted(x, (a[0] - gap - tol, c[0] + gap + tol))
+        near = order[i:j][size[i:j] <= (c - a).max() + tol]
+        near = near[((lo[near] >= a - gap - tol) & (hi[near] <= c + gap + tol)).all(1) & ~hide[near]]
+        for k in near:
+            q = P[list(faces[k][0])]
+            o = out[k] * gap
+            if o.any():
+                hide[k] = ((q + o) @ n.T <= d + tol).all()
+            else:
+                hide[k] = (q @ n.T <= d - gap).all()
+    return hide
 
 
 # ----------------------------------------------------------------------------------------------
@@ -294,6 +396,8 @@ class MeshBuf:
         """Round bar from p0 to p1 (hydraulic rams, pipes, stays, axles)."""
         p0, p1, d, side, upv, L = _frame(p0, p1)
         r2 = r if r2 is None else r2
+        if max(r, r2) <= 0.045:             # rods and hoses: more sides cannot be seen
+            segs = min(segs, 6)
         v, f = [], []
         for p, rr in ((p0, r), (p1, r2)):
             for i in range(segs):
@@ -387,6 +491,9 @@ class MeshBuf:
             me.materials.append(material(mk))
         me.polygons.foreach_set("material_index", [mats.index(mk) for _, mk, _ in self.faces])
         me.polygons.foreach_set("use_smooth", [bool(sm) for _, _, sm in self.faces])
+        hide = hidden_faces(self.verts, self.faces)
+        if hide.any():
+            me.attributes.new("hidden", 'BOOLEAN', 'FACE').data.foreach_set("value", hide)
         me.validate()
         bm = bmesh.new()
         bm.from_mesh(me)
@@ -398,6 +505,12 @@ class MeshBuf:
                         e.smooth = False
                 except ValueError:
                     pass
+        if hide.any():
+            layer = bm.faces.layers.bool["hidden"]
+            bmesh.ops.delete(bm, context='FACES', geom=[     # (a neighbour of a visible curved face carries its shading)
+                f for f in bm.faces if f[layer] and not (f.smooth and any(
+                    e.smooth and any(not g[layer] and g.smooth for g in e.link_faces) for e in f.edges))])
+            bm.faces.layers.bool.remove(layer)
         bm.to_mesh(me)
         bm.free()
         me.update()
@@ -501,8 +614,8 @@ class Builder:
         return ob
 
     def joint(self, name, kind, at=(0, 0, 0), rot=(0, 0, 0), parent=None, **rec):
-        """Pivot empty that the runtime moves: kind 'pitch' (+ = up) | 'yaw' (+ = left), in degrees, or
-        'forward' | 'left' | 'up', in metres.  rec: min, max, rate (units per second).  Parent the moving
+        """Pivot empty that the runtime moves: kind 'pitch' (+ = up) | 'yaw' (+ = left) | 'roll' (+ = right
+        side down), in degrees, or 'forward' | 'left' | 'up', in metres.  rec: min, max, rate (units per second).  Parent the moving
         parts to it - and never to an instance made by add(): the glTF exporter misplaces those children."""
         return self.rig(self.empty("joint." + name, at=at, rot=rot, parent=parent), name=name, joint=kind, **rec)
 

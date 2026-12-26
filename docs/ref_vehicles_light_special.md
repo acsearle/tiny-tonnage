@@ -1,4 +1,4 @@
-FAMILY light_special - revised after review. All four modules build without errors, final sheets are in /Users/antony/projects/modular-vehicles/out/previews/. Files I own and edited: /Users/antony/projects/modular-vehicles/mvk/parts/special.py, /Users/antony/projects/modular-vehicles/mvk/assemblies/spmt.py, /Users/antony/projects/modular-vehicles/mvk/vehicles/light.py, /Users/antony/projects/modular-vehicles/mvk/vehicles/special.py. No other file was touched. Registry names are unchanged; two parts were added (P.Cab.Light.Pickup, P.Cab.Light.Van).
+FAMILY light_special - revised after review. All four modules build without errors, final sheets are in out/previews/. Files I own and edited: mvk/parts/special.py, mvk/assemblies/spmt.py, mvk/vehicles/light.py, mvk/vehicles/special.py. No other file was touched. Registry names are unchanged; two parts were added (P.Cab.Light.Pickup, P.Cab.Light.Van).
 
 NOT FIXED / CAVEATS
 - V.Truck.Auger(config='8x4') is 8682 tris, over the 8000 road-vehicle budget (the 6x4 default is 7994). The excess is the fourth P.Axle.Truck (see upstream).

@@ -2,7 +2,7 @@ ROAD FAMILY — revised reference
 
 All 5 major review issues are fixed and all the minor ones except the 5 mm flatbed rave width (upstream part). Every show config of the three road modules builds with no errors or swing warnings, and every show config is inside its triangle budget. I rendered and read about 25 sheets over three rounds; the final docstring-only edits were build-checked but not re-rendered.
 
-One thing outside my assigned files: I created `/Users/antony/projects/modular-vehicles/mvk/parts/road.py`, because the review asked for the road-specific parts to live in `mvk/parts`. `mvk/assemblies/road.py` re-exports `load_pipes`, `load_lumber` and `chassis_dolly`, so `mvk/vehicles/rail.py` still imports unchanged.
+One thing outside my assigned files: I created `mvk/parts/road.py`, because the review asked for the road-specific parts to live in `mvk/parts`. `mvk/assemblies/road.py` re-exports `load_pipes`, `load_lumber` and `chassis_dolly`, so `mvk/vehicles/rail.py` still imports unchanged.
 
 Two budget overruns remain, both on non-default combinations:
 - **4-trailer road trains:** tipper 21,282, tank 22,682, flatbed with pipes 23,866 (budget 20,000). The default 3-tipper train is 16,720 and 4 container trailers are 19,498.
